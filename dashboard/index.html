@@ -6,65 +6,133 @@
 <title>DUOBAND</title>
 <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
 <style>
+  /* Fonts and palette match the Duoband capstone site (capstone.teamfaraday.com). */
+  @font-face { font-family: "neue-montreal"; src: url("https://capstone.teamfaraday.com/fonts/neue-montreal/neue-montreal-light.ttf") format("truetype"); font-weight: 300; font-display: swap; }
+  @font-face { font-family: "neue-montreal"; src: url("https://capstone.teamfaraday.com/fonts/neue-montreal/neue-montreal-regular.ttf") format("truetype"); font-weight: 400; font-display: swap; }
+  @font-face { font-family: "neue-montreal"; src: url("https://capstone.teamfaraday.com/fonts/neue-montreal/neue-montreal-medium.ttf") format("truetype"); font-weight: 500; font-display: swap; }
+  @font-face { font-family: "gt-america-mono"; src: url("https://capstone.teamfaraday.com/fonts/gt-america-mono/gt-america-mono-regular.otf") format("opentype"); font-weight: 400; font-display: swap; }
+
   :root {
-    --bg: #f6f7f9; --card: #ffffff; --text: #1d2330; --muted: #6b7280;
-    --border: #e3e6eb; --temp: #e4572e; --water: #2e86de; --dry: #b7791f;
-    --ok: #1f9d55; --warn: #d97706; --bad: #dc2626;
-    --mono-bg: #f1f3f6;
-  }
-  @media (prefers-color-scheme: dark) {
-    :root {
-      --bg: #12151b; --card: #1b1f27; --text: #e6e8ec; --muted: #9aa3b2;
-      --border: #2a303b; --temp: #ff7a54; --water: #5aa9f0; --dry: #e0a64b;
-      --mono-bg: #14171d;
-    }
+    --amber: #e5b13a; --amber-rgb: 229, 177, 58;
+    --bg: #080808; --card: #111111; --card-2: #171717; --text: #e5b13a; --body: #fdfdf9; --muted: #999999;
+    --border: #242424; --temp: #f08a4b; --water: #5aa9f0; --dry: #e5b13a;
+    --ok: #3ccf7a; --warn: #e5b13a; --bad: #ef4444;
+    --mono-bg: #0c0c0c;
+    --sans: "neue-montreal", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    --mono: "gt-america-mono", Consolas, ui-monospace, monospace;
+    --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
+    --ease-hop: cubic-bezier(0.75, 0, 0.1, 1);
+    --radius: 15px;
   }
   * { box-sizing: border-box; }
-  body { margin: 0; font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif; background: var(--bg); color: var(--text); }
-  main { max-width: 1100px; margin: 0 auto; padding: 20px 16px 40px; }
-  header { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 12px; }
-  h1 { font-size: 1.35rem; margin: 0; }
+  html { background: var(--bg); }
+  body { margin: 0; font-family: var(--sans); background: var(--bg); color: var(--text); line-height: 1.2; min-height: 100vh; overflow-x: hidden; }
+  ::selection { background: var(--amber); color: #080808; }
+
+  /* soft amber glow + fine grid behind everything */
+  .bg-fx { position: fixed; inset: 0; pointer-events: none; z-index: 0; overflow: hidden; }
+  .bg-fx::before { content: ""; position: absolute; inset: 0;
+    background-image: linear-gradient(rgba(var(--amber-rgb), .035) 1px, transparent 1px),
+                      linear-gradient(90deg, rgba(var(--amber-rgb), .035) 1px, transparent 1px);
+    background-size: 64px 64px;
+    mask-image: radial-gradient(ellipse at 50% 0%, #000 0%, transparent 70%);
+    -webkit-mask-image: radial-gradient(ellipse at 50% 0%, #000 0%, transparent 70%); }
+  .glow { position: absolute; width: 60vw; height: 60vw; max-width: 900px; max-height: 900px; border-radius: 50%;
+          background: radial-gradient(circle, rgba(var(--amber-rgb), .16) 0%, rgba(var(--amber-rgb), 0) 65%);
+          top: -30vw; left: 50%; margin-left: calc(min(60vw, 900px) / -2); }
+
+  /* intro wipe, like the capstone site's page revealer */
+  .revealer { position: fixed; inset: 0; background: var(--amber); z-index: 100; pointer-events: none; transform: scaleY(0); transform-origin: top; }
+
+  main { position: relative; z-index: 1; max-width: 1180px; margin: 0 auto; padding: 36px 24px 48px; }
+  header { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 16px; margin-bottom: 18px; padding-bottom: 18px; position: relative; }
+  .rule { position: absolute; left: 0; right: 0; bottom: 0; height: 1px; background: var(--amber); opacity: .5; transform-origin: left; }
+  .eyebrow { font-family: var(--mono); font-size: .72rem; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); margin-bottom: 10px; display: flex; align-items: center; gap: 8px; }
+  .eyebrow::before { content: ""; width: 6px; height: 6px; background: var(--amber); border-radius: 50%; }
+  h1 { font-size: clamp(2.4rem, 6vw + 1rem, 4.6rem); font-weight: 400; letter-spacing: -0.03em; line-height: .9; margin: 0; color: var(--amber); }
+  h1 .char { display: inline-block; }
   .controls { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
   button, select {
-    font: inherit; padding: 7px 12px; border-radius: 8px; border: 1px solid var(--border);
-    background: var(--card); color: var(--text); cursor: pointer;
+    font: 400 .78rem/1 var(--mono); text-transform: uppercase; letter-spacing: .03em;
+    padding: 10px 14px; border-radius: 999px; border: 1px solid var(--border);
+    background: rgba(17, 17, 17, .8); color: var(--amber); cursor: pointer;
+    transition: border-color .4s var(--ease-out), background-color .4s var(--ease-out), color .4s var(--ease-out);
   }
-  .status { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; font-size: .9rem; color: var(--muted); margin-bottom: 14px; }
-  .dot { width: 10px; height: 10px; border-radius: 50%; background: var(--muted); flex: none; }
+  select { appearance: none; -webkit-appearance: none; padding-right: 32px;
+    background-image: linear-gradient(45deg, transparent 50%, var(--amber) 50%), linear-gradient(135deg, var(--amber) 50%, transparent 50%);
+    background-position: calc(100% - 17px) 50%, calc(100% - 12px) 50%; background-size: 5px 5px; background-repeat: no-repeat; }
+  select option { background: #111; color: var(--amber); }
+  button:hover, select:hover, button:focus-visible, select:focus-visible { border-color: var(--amber); outline: none; }
+  button:hover { background-color: var(--amber); color: #080808; }
+  button:active { transform: scale(.97); }
+
+  .status { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; font-size: .9rem; color: var(--muted); margin-bottom: 20px; }
+  .dot { width: 9px; height: 9px; border-radius: 50%; background: var(--muted); flex: none; position: relative; }
   .dot.ok { background: var(--ok); } .dot.warn { background: var(--warn); } .dot.bad { background: var(--bad); }
-  .live { font-size: .7rem; font-weight: 700; letter-spacing: .05em; padding: 2px 7px; border-radius: 999px;
-          border: 1px solid var(--border); color: var(--muted); transition: background .3s, color .3s; }
-  .live.flash { background: var(--ok); border-color: var(--ok); color: #fff; transition: none; }
-  .stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 12px; margin-bottom: 16px; }
-  .stat { background: var(--card); border: 1px solid var(--border); border-radius: 12px; padding: 12px 14px; }
-  .stat .label { font-size: .8rem; color: var(--muted); }
-  .stat .value { font-size: 1.5rem; font-weight: 600; margin-top: 2px; font-variant-numeric: tabular-nums; }
-  .stat .sub { font-size: .8rem; color: var(--muted); margin-top: 2px; }
+  .dot::after { content: ""; position: absolute; inset: 0; border-radius: 50%; background: inherit; opacity: 0; }
+  .dot.ok::after, .dot.bad::after { animation: dot-ping 1.8s var(--ease-out) infinite; }
+  @keyframes dot-ping { 0% { transform: scale(1); opacity: .6; } 100% { transform: scale(3.2); opacity: 0; } }
+  .live { font: 400 .66rem/1 var(--mono); letter-spacing: .06em; padding: 5px 9px; border-radius: 999px;
+          border: 1px solid var(--border); color: var(--muted); transition: background .3s, color .3s, border-color .3s; }
+  .live.flash { background: var(--ok); border-color: var(--ok); color: #080808; transition: none; }
+
+  /* cards: dark charcoal */
+  .stat, .card { position: relative; background: linear-gradient(180deg, var(--card-2), var(--card)); border: 1px solid var(--border);
+                 border-radius: var(--radius); isolation: isolate; overflow: hidden;
+                 transition: border-color .5s var(--ease-out), transform .5s var(--ease-out); }
+  .stat:hover, .card:hover { border-color: rgba(var(--amber-rgb), .45); }
+
+  .stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 14px; margin-bottom: 18px; }
+  .stat { padding: 16px 18px 18px; }
+  .stat:hover { transform: translateY(-3px); }
+  .stat .label { font: 400 .7rem/1.2 var(--mono); text-transform: uppercase; letter-spacing: .03em; color: var(--muted); }
+  .stat .value { font-size: clamp(1.7rem, 1.2vw + 1.2rem, 2.2rem); font-weight: 400; letter-spacing: -0.02em; margin-top: 14px;
+                 font-variant-numeric: tabular-nums; color: var(--amber); display: inline-block; }
+  .stat .sub { font-size: .82rem; color: var(--muted); margin-top: 6px; }
+  .stat .bar { position: absolute; left: 0; bottom: 0; height: 2px; width: 100%; background: var(--amber); transform: scaleX(0); transform-origin: left; opacity: .8; }
+
   .charts { display: grid; grid-template-columns: 1fr; gap: 16px; }
   @media (min-width: 900px) { .charts { grid-template-columns: 1fr 1fr; } }
-  .card { background: var(--card); border: 1px solid var(--border); border-radius: 12px; padding: 14px; min-width: 0; }
-  .card h2 { font-size: 1rem; margin: 0 0 8px; }
-  .key { font-size: .78rem; font-weight: 400; color: var(--muted); margin-left: 10px; white-space: nowrap; }
-  .rising { display: none; margin-left: 10px; padding: 2px 8px; border-radius: 999px; font-size: .78rem; font-weight: 700;
-            color: #fff; background: var(--temp); vertical-align: 1px; animation: rise-pulse 1s ease-in-out infinite; }
+  .card { padding: 18px; min-width: 0; }
+  .card h2 { font-size: 1.15rem; font-weight: 400; letter-spacing: -0.01em; margin: 0 0 14px; color: var(--amber); }
+  .key { font: 400 .68rem/1 var(--mono); text-transform: uppercase; color: var(--muted); margin-left: 10px; white-space: nowrap; }
+  .rising { display: none; margin-left: 10px; padding: 4px 9px; border-radius: 999px; font: 400 .68rem/1 var(--mono); text-transform: uppercase;
+            color: #080808; background: var(--temp); vertical-align: 2px; animation: rise-pulse 1s ease-in-out infinite; }
   .rising.on { display: inline-block; }
   @keyframes rise-pulse { 50% { opacity: .55; } }
-  @media (prefers-reduced-motion: reduce) { .rising { animation: none; } }
-  .key i { display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-right: 4px; vertical-align: -1px; }
+  .key i { display: inline-block; width: 9px; height: 9px; border-radius: 50%; margin-right: 5px; vertical-align: -1px; }
   .chart-wrap { position: relative; height: 300px; }
   .monitor { margin-top: 16px; }
-  .monitor-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 8px; }
-  .monitor-head label { font-size: .85rem; color: var(--muted); margin-left: 12px; cursor: pointer; }
-  pre#log { background: var(--mono-bg); border: 1px solid var(--border); border-radius: 8px; padding: 10px;
-            height: 220px; overflow: auto; font: .82rem/1.45 Consolas, ui-monospace, monospace; margin: 0; white-space: pre-wrap; }
-  .banner { background: var(--card); border: 1px solid var(--warn); border-radius: 12px; padding: 12px 14px; margin-bottom: 14px; display: none; }
-  .banner code { background: var(--mono-bg); padding: 1px 5px; border-radius: 4px; }
+  .monitor-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 12px; }
+  .monitor-head label { font: 400 .7rem/1 var(--mono); text-transform: uppercase; color: var(--muted); margin-left: 14px; cursor: pointer; display: inline-flex; align-items: center; gap: 6px; }
+  input[type=checkbox] { appearance: none; -webkit-appearance: none; width: 14px; height: 14px; margin: 0; border: 1px solid var(--muted); border-radius: 4px; display: inline-grid; place-content: center; cursor: pointer; transition: border-color .3s, background .3s; }
+  input[type=checkbox]::after { content: ""; width: 6px; height: 6px; border-radius: 2px; background: #080808; transform: scale(0); transition: transform .3s var(--ease-out); }
+  input[type=checkbox]:checked { background: var(--amber); border-color: var(--amber); }
+  input[type=checkbox]:checked::after { transform: scale(1); }
+  pre#log { background: var(--mono-bg); border: 1px solid var(--border); border-radius: 10px; padding: 12px 14px; color: #d8d6cc;
+            height: 220px; overflow: auto; font: .8rem/1.55 var(--mono); margin: 0; white-space: pre-wrap; scrollbar-width: thin; scrollbar-color: #333 transparent; }
+  .banner { background: rgba(var(--amber-rgb), .07); border: 1px solid rgba(var(--amber-rgb), .6); color: var(--body); border-radius: var(--radius); padding: 14px 16px; margin-bottom: 18px; display: none; line-height: 1.45; }
+  .banner code { background: #000; color: var(--amber); font-family: var(--mono); font-size: .85em; padding: 2px 6px; border-radius: 5px; }
+  footer { position: relative; z-index: 1; max-width: 1180px; margin: 0 auto; padding: 0 24px 36px; display: flex; justify-content: space-between; gap: 12px; flex-wrap: wrap;
+           font: 400 .68rem/1 var(--mono); text-transform: uppercase; color: var(--muted); }
+  footer a { color: var(--amber); text-decoration: none; background: linear-gradient(var(--amber), var(--amber)) left bottom / 100% 1px no-repeat; padding-bottom: 3px; transition: background-size .6s var(--ease-hop); }
+  footer a:hover { background-size: 0 1px; background-position: right bottom; }
+
+  @media (prefers-reduced-motion: reduce) {
+    .rising, .dot::after { animation: none !important; }
+    .stat:hover { transform: none; }
+  }
 </style>
 </head>
 <body>
+<div class="revealer" id="revealer" aria-hidden="true"></div>
+<div class="bg-fx" aria-hidden="true"><div class="glow"></div></div>
 <main>
   <header>
-    <h1>DUOBAND</h1>
+    <div class="brand">
+      <div class="eyebrow">Smart wound dressing · Live sensor dashboard</div>
+      <h1>DUOBAND</h1>
+    </div>
     <div class="controls">
       <select id="windowSel" title="Time window">
         <option value="60">Last 1 min</option>
@@ -79,6 +147,7 @@
       </select>
       <button id="clearBtn" title="Clear the graphs on this page (the bridge keeps its copy)">Clear</button>
     </div>
+    <span class="rule" aria-hidden="true"></span>
   </header>
 
   <div class="banner" id="banner">
@@ -93,10 +162,10 @@
   </div>
 
   <section class="stats">
-    <div class="stat"><div class="label">Temperature</div><div class="value" id="tempNow">—</div><div class="sub" id="tempAge">no data</div></div>
-    <div class="stat"><div class="label">Moisture (Water value)</div><div class="value" id="waterNow">—</div><div class="sub" id="waterAge">no data</div></div>
-    <div class="stat"><div class="label">Avg interval between readings</div><div class="value" id="interval">—</div><div class="sub" id="readCount">0 readings</div></div>
-    <div class="stat"><div class="label">Temp read errors</div><div class="value" id="errCount">0</div><div class="sub" id="errLast">—</div></div>
+    <div class="stat"><div class="label">Temperature</div><div class="value" id="tempNow">—</div><div class="sub" id="tempAge">no data</div><span class="bar" aria-hidden="true"></span></div>
+    <div class="stat"><div class="label">Moisture (Water value)</div><div class="value" id="waterNow">—</div><div class="sub" id="waterAge">no data</div><span class="bar" aria-hidden="true"></span></div>
+    <div class="stat"><div class="label">Avg interval between readings</div><div class="value" id="interval">—</div><div class="sub" id="readCount">0 readings</div><span class="bar" aria-hidden="true"></span></div>
+    <div class="stat"><div class="label">Temp read errors</div><div class="value" id="errCount">0</div><div class="sub" id="errLast">—</div><span class="bar" aria-hidden="true"></span></div>
   </section>
 
   <section class="charts">
@@ -118,6 +187,7 @@
     <pre id="log"></pre>
   </section>
 </main>
+<footer><span>Duoband · Team Faraday capstone</span><a href="https://capstone.teamfaraday.com" target="_blank" rel="noopener">capstone.teamfaraday.com</a></footer>
 
 <script>
 (() => {
@@ -143,6 +213,15 @@
   const $ = id => document.getElementById(id);
   const css = name => getComputedStyle(document.documentElement).getPropertyValue(name).trim();
 
+  // Chart styling to match the capstone site
+  Chart.defaults.font.family = css('--sans');
+  Chart.defaults.color = css('--muted');
+  Object.assign(Chart.defaults.plugins.tooltip, {
+    backgroundColor: 'rgba(8, 8, 8, 0.92)', borderColor: css('--amber'), borderWidth: 1,
+    titleColor: css('--amber'), bodyColor: css('--body'), padding: 10, cornerRadius: 8,
+    titleFont: { family: css('--mono'), size: 11 }, bodyFont: { family: css('--sans'), size: 13 }, displayColors: false,
+  });
+
   // ---------- charts ----------
   function fmtElapsed(sec) {
     sec = Math.max(0, Math.round(sec));
@@ -152,7 +231,7 @@
   }
 
   function makeChart(canvas, color, yLabel, yOpts = {}, dsOpts = {}, plugins = []) {
-    const grid = css('--border'), muted = css('--muted');
+    const grid = 'rgba(255, 255, 255, 0.05)', muted = css('--muted');
     return new Chart(canvas, {
       type: 'line',
       plugins,
@@ -197,7 +276,7 @@
       ctx.save();
       ctx.strokeStyle = css('--muted'); ctx.setLineDash([5, 4]); ctx.lineWidth = 1;
       ctx.beginPath(); ctx.moveTo(a.left, py); ctx.lineTo(a.right, py); ctx.stroke();
-      ctx.fillStyle = css('--muted'); ctx.font = '11px system-ui, sans-serif';
+      ctx.fillStyle = css('--muted'); ctx.font = `11px ${css('--mono')}`;
       ctx.fillText(`damp > ${DAMP_THRESHOLD}`, a.left + 6, py - 4);
       ctx.restore();
     },
@@ -431,6 +510,123 @@
   }
   connectBridge();
   requestAnimationFrame(frame);
+})();
+</script>
+<!-- Animations (GSAP). If the CDN can't load, the dashboard still works without them. -->
+<script src="https://cdn.jsdelivr.net/npm/gsap@3.15.1/dist/gsap.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/gsap@3.15.1/dist/ScrollTrigger.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/gsap@3.15.1/dist/SplitText.min.js"></script>
+<script>
+(() => {
+  const $ = id => document.getElementById(id);
+  const revealer = $('revealer');
+
+  if (!window.gsap) { revealer?.remove(); return; }
+  gsap.registerPlugin(ScrollTrigger, SplitText);
+
+  const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  if (reduce) { revealer.remove(); return; }
+
+  const POWER4 = 'power4.out';
+
+  // ---------- intro ----------
+  const title = document.querySelector('h1');
+  const split = SplitText.create(title, { type: 'chars', charsClass: 'char', mask: 'chars' });
+  const statCards = gsap.utils.toArray('.stat');
+
+  gsap.set(split.chars, { yPercent: 110 });
+  gsap.set(['.eyebrow', '.controls > *', '.status > *'], { y: 16, autoAlpha: 0 });
+  gsap.set('.rule', { scaleX: 0 });
+  gsap.set(statCards, { y: 40, autoAlpha: 0, clipPath: 'inset(100% 0% 0% 0% round 15px)' });
+  gsap.set(revealer, { scaleY: 1, transformOrigin: 'top' });
+
+  const intro = gsap.timeline({ defaults: { ease: POWER4 } });
+  intro
+    .to(revealer, { scaleY: 0, duration: 1.1, ease: 'expo.inOut', transformOrigin: 'top', onComplete: () => revealer.remove() })
+    .to(split.chars, { yPercent: 0, duration: 1.1, stagger: 0.06 }, '-=0.45')
+    .to('.eyebrow', { y: 0, autoAlpha: 1, duration: 0.8 }, '<0.15')
+    .to('.rule', { scaleX: 1, duration: 1.4, ease: 'expo.out' }, '<')
+    .to('.controls > *', { y: 0, autoAlpha: 1, duration: 0.8, stagger: 0.07 }, '<0.1')
+    .to('.status > *', { y: 0, autoAlpha: 1, duration: 0.8, stagger: 0.06 }, '<0.1')
+    .to(statCards, { y: 0, autoAlpha: 1, clipPath: 'inset(0% 0% 0% 0% round 15px)', duration: 1.1, stagger: 0.08 }, '<0.05')
+    .fromTo('.stat .bar', { scaleX: 0 }, { scaleX: 1, duration: 1.2, stagger: 0.08, ease: 'expo.out' }, '<0.3')
+    .to('.stat .bar', { scaleX: 0, transformOrigin: 'right', duration: 0.9, stagger: 0.08, ease: 'expo.inOut' }, '>-0.2')
+    .add(() => gsap.set(statCards, { clearProps: 'clipPath,transform' }));
+
+  // ---------- scroll reveals for charts and the serial monitor ----------
+  gsap.utils.toArray('.charts .card, .monitor').forEach((card, i) => {
+    gsap.fromTo(card,
+      { y: 60, autoAlpha: 0, clipPath: 'inset(12% 0% 0% 0% round 15px)' },
+      { y: 0, autoAlpha: 1, clipPath: 'inset(0% 0% 0% 0% round 15px)', duration: 1.2, ease: POWER4,
+        delay: 1.5 + (i % 2) * 0.12,
+        clearProps: 'clipPath,transform',
+        scrollTrigger: { trigger: card, start: 'top 92%', once: true } });
+  });
+  gsap.from('footer', { autoAlpha: 0, y: 12, duration: 1, delay: 2.2, ease: POWER4 });
+
+  // ---------- live values: roll in whenever a reading changes ----------
+  const valueEls = ['tempNow', 'waterNow', 'interval', 'errCount'].map($);
+  const lastText = new Map(valueEls.map(el => [el, el.textContent]));
+  const valueObserver = new MutationObserver(records => {
+    const seen = new Set(records.map(r => r.target.nodeType === 1 ? r.target : r.target.parentElement));
+    for (const el of seen) {
+      if (!lastText.has(el)) continue;
+      const t = el.textContent;
+      if (t === lastText.get(el)) continue;
+      lastText.set(el, t);
+      gsap.fromTo(el, { yPercent: 35, autoAlpha: 0.2, filter: 'blur(4px)' },
+        { yPercent: 0, autoAlpha: 1, filter: 'blur(0px)', duration: 0.6, ease: POWER4, overwrite: true });
+      const bar = el.closest('.stat')?.querySelector('.bar');
+      if (bar) gsap.fromTo(bar, { scaleX: 0, transformOrigin: 'left', autoAlpha: 0.9 },
+        { scaleX: 1, autoAlpha: 0, duration: 0.9, ease: 'expo.out', overwrite: true });
+    }
+  });
+  valueEls.forEach(el => valueObserver.observe(el, { childList: true, characterData: true, subtree: true }));
+
+  // ---------- "Increasing!" badge pops in when it first appears ----------
+  const rising = $('tempRising');
+  let wasOn = rising.classList.contains('on');
+  new MutationObserver(() => {
+    const on = rising.classList.contains('on');
+    if (on && !wasOn) gsap.fromTo(rising, { scale: 0.4, autoAlpha: 0 }, { scale: 1, autoAlpha: 1, duration: 0.7, ease: 'back.out(2.2)' });
+    wasOn = on;
+  }).observe(rising, { attributes: true, attributeFilter: ['class'] });
+
+  // ---------- connection banner slides in ----------
+  const banner = $('banner');
+  let bannerShown = false;
+  new MutationObserver(() => {
+    const shown = banner.style.display === 'block';
+    if (shown && !bannerShown) gsap.fromTo(banner, { y: -12, autoAlpha: 0 }, { y: 0, autoAlpha: 1, duration: 0.8, ease: POWER4 });
+    bannerShown = shown;
+  }).observe(banner, { attributes: true, attributeFilter: ['style'] });
+
+  // ---------- Clear: quick amber sweep over the graphs ----------
+  $('clearBtn').addEventListener('click', () => {
+    document.querySelectorAll('.charts .card, .monitor').forEach((card, i) => {
+      const sweep = document.createElement('div');
+      sweep.style.cssText = 'position:absolute;inset:0;background:var(--amber);z-index:5;pointer-events:none;transform-origin:left;';
+      card.appendChild(sweep);
+      gsap.timeline({ delay: i * 0.06, onComplete: () => sweep.remove() })
+        .fromTo(sweep, { scaleX: 0, opacity: 0.18 }, { scaleX: 1, duration: 0.45, ease: 'expo.inOut' })
+        .to(sweep, { opacity: 0, duration: 0.4, ease: 'power2.out' });
+    });
+  });
+
+  // ---------- subtle magnetic pull on the controls ----------
+  document.querySelectorAll('.controls > *').forEach(el => {
+    const xTo = gsap.quickTo(el, 'x', { duration: 0.5, ease: 'power3.out' });
+    const yTo = gsap.quickTo(el, 'y', { duration: 0.5, ease: 'power3.out' });
+    el.addEventListener('pointermove', e => {
+      const r = el.getBoundingClientRect();
+      xTo((e.clientX - r.left - r.width / 2) * 0.18);
+      yTo((e.clientY - r.top - r.height / 2) * 0.3);
+    });
+    el.addEventListener('pointerleave', () => { xTo(0); yTo(0); });
+  });
+
+  // ---------- background glow drifts slowly ----------
+  gsap.to('.glow', { xPercent: -42, yPercent: 8, scale: 1.15, duration: 9, ease: 'sine.inOut', yoyo: true, repeat: -1 });
 })();
 </script>
 </body>
