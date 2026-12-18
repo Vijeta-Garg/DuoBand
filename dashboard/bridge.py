@@ -33,6 +33,8 @@ import serial.tools.list_ports
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 HTTP_PORT = 8765
+PAGES = {"/": "index.html", "/index.html": "index.html",       # technical dashboard
+         "/clinical": "clinical.html", "/clinical.html": "clinical.html"}  # clinical dashboard
 HISTORY_MAX = 50000  # lines kept for page refreshes (~24 h at one line / 1.75 s)
 
 # Common USB-serial chips used on Arduino boards
@@ -185,8 +187,9 @@ class Handler(BaseHTTPRequestHandler):
         pass  # keep the console showing only serial data
 
     def do_GET(self):
-        if self.path in ("/", "/index.html"):
-            with open(os.path.join(HERE, "index.html"), "rb") as f:
+        path = self.path.split("?", 1)[0]
+        if path in PAGES:
+            with open(os.path.join(HERE, PAGES[path]), "rb") as f:
                 body = f.read()
             self.send_response(200)
             self.send_header("Content-Type", "text/html; charset=utf-8")
@@ -236,7 +239,7 @@ def main():
     server = ThreadingHTTPServer(("127.0.0.1", HTTP_PORT), Handler)
     server.daemon_threads = True
     url = f"http://localhost:{HTTP_PORT}"
-    print(f"[bridge] Dashboard: {url}")
+    print(f"[bridge] Dashboard: {url}   Clinical view: {url}/clinical")
     print("[bridge] Serial output appears below. Type :pause to free the port for uploads, :quit to exit.")
     print("-" * 60)
 

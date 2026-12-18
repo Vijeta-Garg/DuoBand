@@ -40,6 +40,8 @@
     - A black window opens. This is your serial monitor.
     - Your browser opens http://localhost:8765 automatically.
  4. Leave the black window open while you use the dashboard.
+    The clinical dashboard is at http://localhost:8765/clinical
+    (or press "Clinical view" in the top bar).
     Closing it stops everything.
 
  The bridge finds the Arduino by itself. If it picks the wrong port:
@@ -224,3 +226,52 @@
 
  Data lasts as long as the bridge window is open. Closing the bridge
  clears it.
+
+
+7. CLINICAL VIEW (clinical.html)
+---------------------------------------------------------------------
+
+ A second page for medical staff: white and baby blue, same live data.
+ Open http://localhost:8765/clinical while the bridge runs.
+
+ ALERT AREA   Normal / Watch / Warning / Critical, a sepsis risk index
+              (0-100%), the findings behind it, and an alert history.
+              "Acknowledge alert" stops the flashing.
+ VITALS       wound temperature, dressing moisture, wound pH, time
+              monitored. Each shows its trend per hour and baseline.
+ CHARTS       risk index, temperature, moisture and pH over time,
+              with the reference ranges shaded.
+
+ HOW THE SEPSIS LOGIC WORKS (decision support, not a diagnosis)
+   - Every 15 s it takes the median of the last 5 min of each sensor
+     (ignores single spikes) and fits a trend over the last 60 min.
+   - Each sensor gets a score 0-3 from its level plus its trend:
+       Temperature  >= 38.0 low-grade, >= 38.3 fever, >= 39.0 high,
+                    < 36.0 hypothermic; +1/+2 if rising
+                    >= 0.5 / 1.0 C per hour.
+       Moisture     > 5 moist, >= 10 wet, >= 20 saturated; +1 if rising
+                    >= 3 per hour.
+       pH           >= 7.3 mildly alkaline, >= 7.6 alkaline, >= 8.0
+                    high; +1 if rising >= 0.2 per hour.
+   - Risk index = weighted average of the sensors that are working
+     (temperature 45%, moisture 25%, pH 30%).
+     Watch >= 20%, Warning >= 45%, Critical >= 80%. Two clearly
+     abnormal sensors force at least Warning; high fever plus another
+     abnormal sensor forces Critical.
+   - Sepsis is systemic, so without a temperature change (or with the
+     dressing off skin, below 30 C) moisture/pH alone stay at Watch.
+   - A level must hold for 5 minutes before the alert changes.
+   All numbers are in SEPSIS_CONFIG at the top of the script in
+   clinical.html and should be calibrated with real patient data.
+
+ ADDING pH
+   Have the Arduino add "  |  pH: 7.20" to the end of each line, e.g.
+     Temp: 36.90 C / 98.42 F  |  Water: 3  |  pH: 7.20
+   The clinical view picks it up and adds it to the risk logic with
+   no other changes. (The technical view ignores it for now.)
+
+ DEMO
+   "Run demo scenario" plays a simulated 8-hour patient in ~40 s:
+   stable, then wound changes, then fever, then a sepsis picture.
+   Tick "Simulate pH in demo" first to include a pH sensor. Live data
+   keeps recording in the background; "Stop demo" returns to it.

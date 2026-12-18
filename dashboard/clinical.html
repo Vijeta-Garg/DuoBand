@@ -1,0 +1,732 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>DUOBAND · Clinical</title>
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/gsap@3.15.1/dist/gsap.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/gsap@3.15.1/dist/SplitText.min.js"></script>
+<style>
+  @font-face { font-family: "neue-montreal"; src: url("https://capstone.teamfaraday.com/fonts/neue-montreal/neue-montreal-regular.ttf") format("truetype"); font-weight: 400; font-display: swap; }
+  @font-face { font-family: "neue-montreal"; src: url("https://capstone.teamfaraday.com/fonts/neue-montreal/neue-montreal-medium.ttf") format("truetype"); font-weight: 500; font-display: swap; }
+  @font-face { font-family: "gt-america-mono"; src: url("https://capstone.teamfaraday.com/fonts/gt-america-mono/gt-america-mono-regular.otf") format("opentype"); font-weight: 400; font-display: swap; }
+
+  :root {
+    --bg: #ffffff; --surface: #f5fbff; --line: #dbecf7; --line-2: #c4e2f4;
+    --baby: #89cff0; --baby-soft: #e6f5fd; --blue: #2b86c5; --blue-ink: #1b5f8f;
+    --ink: #10293d; --muted: #5d778b;
+    --normal: #1f9d6b; --watch: #b98900; --warning: #dd6512; --critical: #d42a3f;
+    --sans: "neue-montreal", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    --mono: "gt-america-mono", Consolas, ui-monospace, monospace;
+    --radius: 14px;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink); font-family: var(--sans); line-height: 1.35; }
+  main { max-width: 1320px; margin: 0 auto; padding: 22px 22px 40px; }
+
+  header { display: flex; flex-wrap: wrap; gap: 16px; align-items: flex-end; justify-content: space-between; padding-bottom: 16px; }
+  .rule { height: 2px; background: var(--baby); transform-origin: left; }
+  .sweep { position: fixed; inset: 0; z-index: 50; background: linear-gradient(90deg, var(--baby-soft), var(--baby)); pointer-events: none; transform: scaleX(0); visibility: hidden; }
+  .vitals .card { transition: translate .35s cubic-bezier(.16, 1, .3, 1), box-shadow .35s; }
+  .vitals .card:hover { translate: 0 -3px; box-shadow: 0 8px 22px rgba(43, 134, 197, .12); }
+  .eyebrow { font: 400 .72rem/1 var(--mono); text-transform: uppercase; letter-spacing: .08em; color: var(--blue); margin-bottom: 8px; }
+  h1 { margin: 0; font-weight: 500; font-size: 2rem; letter-spacing: -.01em; }
+  h1 span { color: var(--blue); font-weight: 400; }
+  .patient { display: flex; gap: 10px; flex-wrap: wrap; }
+  .patient label { display: flex; flex-direction: column; gap: 4px; font: 400 .66rem/1 var(--mono); text-transform: uppercase; letter-spacing: .06em; color: var(--muted); }
+  .patient input { font: 500 .95rem var(--sans); color: var(--ink); border: 1px solid var(--line-2); border-radius: 8px; padding: 7px 10px; width: 150px; background: var(--surface); }
+  .patient input:focus { outline: 2px solid var(--baby); border-color: var(--blue); }
+  .controls { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+  button, select, .btn { font: 500 .8rem/1 var(--sans); padding: 10px 14px; border-radius: 999px; border: 1px solid var(--line-2);
+    background: #fff; color: var(--blue-ink); cursor: pointer; text-decoration: none; transition: background-color .2s, border-color .2s, color .2s; }
+  button:hover, select:hover, .btn:hover { border-color: var(--blue); background: var(--baby-soft); }
+  button.primary { background: var(--blue); border-color: var(--blue); color: #fff; }
+  button.primary:hover { background: var(--blue-ink); }
+  button.primary.stop { background: var(--critical); border-color: var(--critical); }
+  .chk { font: .8rem var(--sans); color: var(--muted); display: flex; gap: 6px; align-items: center; }
+
+  .status { display: flex; align-items: center; gap: 10px; margin: 14px 0 18px; font-size: .88rem; color: var(--muted); flex-wrap: wrap; }
+  .dot { width: 10px; height: 10px; border-radius: 50%; background: #b9c7d1; flex: none; }
+  .dot.ok { background: var(--normal); } .dot.warn { background: var(--watch); } .dot.bad { background: var(--critical); } .dot.demo { background: var(--baby); box-shadow: 0 0 0 3px var(--baby-soft); }
+  .tag { font: 400 .68rem/1 var(--mono); text-transform: uppercase; letter-spacing: .06em; padding: 5px 8px; border-radius: 6px; background: var(--baby-soft); color: var(--blue-ink); border: 1px solid var(--line-2); }
+  .tag.demo { background: var(--baby); color: var(--ink); border-color: var(--baby); }
+
+  .card { background: #fff; border: 1px solid var(--line); border-radius: var(--radius); padding: 16px 18px; box-shadow: 0 1px 2px rgba(16, 41, 61, .04); }
+  h2 { margin: 0 0 10px; font-size: .78rem; font-weight: 400; font-family: var(--mono); text-transform: uppercase; letter-spacing: .07em; color: var(--muted); display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+
+  /* ---------- alert area ---------- */
+  .alerts { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); gap: 14px; margin-bottom: 14px; }
+  .alert-main { border-left: 6px solid var(--normal); position: relative; }
+  .alert-main[data-level="watch"] { border-left-color: var(--watch); background: #fffbef; }
+  .alert-main[data-level="warning"] { border-left-color: var(--warning); background: #fff5ee; }
+  .alert-main[data-level="critical"] { border-left-color: var(--critical); background: #fff1f3; }
+  .alert-main.unack[data-level="critical"], .alert-main.unack[data-level="warning"] { animation: pulse 1.6s ease-in-out infinite; }
+  @keyframes pulse { 0%, 100% { box-shadow: 0 0 0 0 rgba(212, 42, 63, 0); } 50% { box-shadow: 0 0 0 6px rgba(212, 42, 63, .18); } }
+  .alert-top { display: flex; gap: 18px; align-items: flex-start; justify-content: space-between; flex-wrap: wrap; }
+  .level-chip { display: inline-block; font: 500 .74rem/1 var(--mono); text-transform: uppercase; letter-spacing: .08em; color: #fff; padding: 6px 10px; border-radius: 6px; background: var(--normal); }
+  .level-chip.watch { background: var(--watch); } .level-chip.warning { background: var(--warning); } .level-chip.critical { background: var(--critical); }
+  .alert-title { font-size: 1.45rem; font-weight: 500; margin: 10px 0 4px; }
+  .alert-sub { color: var(--muted); font-size: .9rem; }
+  .alert-top > div:first-child { flex: 1 1 340px; }
+  .risk { text-align: right; min-width: 150px; }
+  .risk .num { font: 400 2.6rem/1 var(--mono); }
+  .risk .lbl { font: 400 .68rem/1.4 var(--mono); text-transform: uppercase; letter-spacing: .06em; color: var(--muted); }
+  .findings { margin: 14px 0 0; padding: 0; list-style: none; display: grid; gap: 6px; }
+  .findings li { display: flex; gap: 10px; align-items: baseline; font-size: .93rem; }
+  .findings li i { width: 8px; height: 8px; border-radius: 50%; flex: none; background: var(--muted); transform: translateY(-1px); }
+  .findings li.s1 i { background: var(--watch); } .findings li.s2 i { background: var(--warning); } .findings li.s3 i { background: var(--critical); } .findings li.s0 i { background: var(--normal); }
+  .findings li.info { color: var(--muted); }
+  .alert-foot { display: flex; justify-content: space-between; align-items: center; gap: 10px; margin-top: 14px; flex-wrap: wrap; font-size: .82rem; color: var(--muted); }
+  #ackBtn[hidden] { display: none; }
+  .log { list-style: none; margin: 0; padding: 0; max-height: 260px; overflow: auto; display: grid; gap: 8px; }
+  .log li { border-left: 3px solid var(--line-2); padding: 2px 0 2px 10px; font-size: .86rem; }
+  .log li b { font-weight: 500; }
+  .log li time { display: block; font: 400 .7rem var(--mono); color: var(--muted); }
+  .log li.watch { border-color: var(--watch); } .log li.warning { border-color: var(--warning); } .log li.critical { border-color: var(--critical); } .log li.normal { border-color: var(--normal); }
+  .empty { color: var(--muted); font-size: .86rem; }
+
+  /* ---------- vitals ---------- */
+  .vitals { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px; margin-bottom: 14px; }
+  .vital .val { font: 400 2.1rem/1 var(--mono); margin: 4px 0 8px; }
+  .vital .val small { font-size: .9rem; color: var(--muted); margin-left: 4px; }
+  .vital .state { font-weight: 500; font-size: .92rem; }
+  .vital .meta { color: var(--muted); font-size: .82rem; margin-top: 4px; }
+  .vital.pending { background: repeating-linear-gradient(135deg, #fff, #fff 10px, var(--surface) 10px, var(--surface) 20px); border-style: dashed; }
+  .st-0 { color: var(--normal); } .st-1 { color: var(--watch); } .st-2 { color: var(--warning); } .st-3 { color: var(--critical); } .st-na { color: var(--muted); }
+
+  /* ---------- charts ---------- */
+  .charts { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
+  .chart-wrap { position: relative; height: 230px; }
+  .overlay { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; text-align: center; padding: 20px;
+    color: var(--muted); font-size: .88rem; background: rgba(255, 255, 255, .85); border-radius: 10px; }
+  .overlay[hidden] { display: none; }
+  .key { display: inline-flex; align-items: center; gap: 5px; font-family: var(--sans); text-transform: none; letter-spacing: 0; font-size: .78rem; }
+  .key i { width: 14px; height: 3px; border-radius: 2px; display: inline-block; }
+
+  .banner { display: none; margin: 14px 0 0; padding: 12px 14px; border-radius: 10px; background: var(--baby-soft); border: 1px solid var(--line-2); color: var(--blue-ink); font-size: .9rem; }
+  code { font-family: var(--mono); font-size: .85em; }
+  footer { max-width: 1320px; margin: 0 auto; padding: 0 22px 30px; color: var(--muted); font-size: .78rem; line-height: 1.5; }
+
+  @media (max-width: 1000px) { .alerts, .charts { grid-template-columns: 1fr; } .vitals { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+  @media (max-width: 560px) { .vitals { grid-template-columns: 1fr; } }
+  @media (prefers-reduced-motion: reduce) { .alert-main { animation: none !important; } .vitals .card:hover { translate: none; } }
+</style>
+</head>
+<body>
+<div class="sweep" id="sweep" aria-hidden="true"></div>
+<main>
+  <header>
+    <div>
+      <div class="eyebrow">Smart wound dressing · Clinical monitoring</div>
+      <h1>DUOBAND <span>Clinical</span></h1>
+    </div>
+    <div class="patient">
+      <label>Patient<input id="ptName" placeholder="Name or MRN" autocomplete="off"></label>
+      <label>Bed / wound site<input id="ptSite" placeholder="e.g. Bed 4 · L shin" autocomplete="off"></label>
+    </div>
+    <div class="controls">
+      <select id="windowSel" title="Time window shown on the charts">
+        <option value="3600">Last 1 hour</option>
+        <option value="21600" selected>Last 6 hours</option>
+        <option value="86400">Last 24 hours</option>
+        <option value="0">All</option>
+      </select>
+      <label class="chk" title="Adds a simulated pH sensor to the demo to preview how pH joins the risk logic"><input type="checkbox" id="demoPh"> Simulate pH in demo</label>
+      <button class="primary" id="demoBtn">Run demo scenario</button>
+      <a class="btn" href="index.html">Technical view</a>
+    </div>
+  </header>
+  <div class="rule" aria-hidden="true"></div>
+
+  <div class="banner" id="banner">
+    The bridge isn't running, so there is no live sensor data. Start <code>start_dashboard.bat</code> and open
+    <code>http://localhost:8765/clinical</code>, or press <b>Run demo scenario</b> to see a simulated patient.
+  </div>
+
+  <div class="status">
+    <span class="dot" id="statusDot"></span>
+    <span id="statusText">Connecting to sensor…</span>
+    <span class="tag" id="sensorTag">Sensors: temperature, moisture · pH pending</span>
+  </div>
+
+  <!-- ===== Alert area ===== -->
+  <section class="alerts">
+    <div class="card alert-main" id="alertCard" data-level="normal" role="status" aria-live="polite">
+      <div class="alert-top">
+        <div>
+          <span class="level-chip" id="levelChip">Normal</span>
+          <div class="alert-title" id="alertTitle">No sepsis indicators</div>
+          <div class="alert-sub" id="alertSub">Waiting for enough data to assess trends.</div>
+        </div>
+        <div class="risk">
+          <div class="num" id="riskNum">—</div>
+          <div class="lbl">Sepsis risk index</div>
+          <div class="lbl" id="trajectory">Trajectory: —</div>
+        </div>
+      </div>
+      <ul class="findings" id="findings"></ul>
+      <div class="alert-foot">
+        <span id="coverage">Signals assessed: —</span>
+        <button id="ackBtn" hidden>Acknowledge alert</button>
+      </div>
+    </div>
+    <div class="card">
+      <h2>Alert history</h2>
+      <ul class="log" id="alertLog"><li class="empty">No alerts yet.</li></ul>
+    </div>
+  </section>
+
+  <!-- ===== Vitals ===== -->
+  <section class="vitals">
+    <div class="card vital" id="v-temp">
+      <h2>Wound temperature</h2>
+      <div class="val" id="tempVal">—<small>°C</small></div>
+      <div class="state st-na" id="tempState">No data</div>
+      <div class="meta" id="tempMeta">—</div>
+    </div>
+    <div class="card vital" id="v-moisture">
+      <h2>Dressing moisture (exudate)</h2>
+      <div class="val" id="moistureVal">—</div>
+      <div class="state st-na" id="moistureState">No data</div>
+      <div class="meta" id="moistureMeta">—</div>
+    </div>
+    <div class="card vital pending" id="v-ph">
+      <h2>Wound pH</h2>
+      <div class="val" id="phVal">—</div>
+      <div class="state st-na" id="phState">Sensor not yet integrated</div>
+      <div class="meta" id="phMeta">Included automatically once readings arrive.</div>
+    </div>
+    <div class="card vital">
+      <h2>Monitoring</h2>
+      <div class="val" id="durVal">—</div>
+      <div class="state" id="lastVal">No readings yet</div>
+      <div class="meta" id="countVal">0 readings</div>
+    </div>
+  </section>
+
+  <!-- ===== Trends ===== -->
+  <section class="charts">
+    <div class="card"><h2>Sepsis risk index
+      <span class="key"><i style="background:var(--watch)"></i>Watch</span>
+      <span class="key"><i style="background:var(--warning)"></i>Warning</span>
+      <span class="key"><i style="background:var(--critical)"></i>Critical</span></h2>
+      <div class="chart-wrap"><canvas id="riskChart"></canvas></div></div>
+    <div class="card"><h2>Wound temperature (°C)
+      <span class="key"><i style="background:var(--baby-soft);height:10px"></i>Normal 36.0–37.9</span>
+      <span class="key"><i style="background:var(--warning)"></i>Fever ≥ 38.3</span></h2>
+      <div class="chart-wrap"><canvas id="tempChart"></canvas><div class="overlay" id="tempOverlay" hidden></div></div></div>
+    <div class="card"><h2>Dressing moisture
+      <span class="key"><i style="background:var(--watch)"></i>Moist &gt; 5</span>
+      <span class="key"><i style="background:var(--warning)"></i>Wet ≥ 10</span></h2>
+      <div class="chart-wrap"><canvas id="moistureChart"></canvas></div></div>
+    <div class="card"><h2>Wound pH
+      <span class="key"><i style="background:var(--baby-soft);height:10px"></i>Healing range &lt; 7.3</span>
+      <span class="key"><i style="background:var(--warning)"></i>Alkaline ≥ 7.6</span></h2>
+      <div class="chart-wrap"><canvas id="phChart"></canvas>
+        <div class="overlay" id="phOverlay"><span>pH sensor not connected yet. When the Arduino adds <code>| pH: 7.2</code> to its serial line, readings appear here and join the risk logic automatically.</span></div></div></div>
+  </section>
+</main>
+<footer>
+  Prototype clinical decision support for the Duoband smart dressing (Team Faraday capstone). Not a validated diagnostic device: the risk index flags trends for
+  clinician review and does not diagnose sepsis. Thresholds live in <code>SEPSIS_CONFIG</code> inside this file and should be calibrated against clinical data.
+</footer>
+
+<script>
+(() => {
+  // =====================================================================
+  //  SEPSIS TREND DETECTION — configuration
+  //  Every threshold is here so it can be tuned without touching the logic.
+  //  To add a sensor: add its thresholds, a weight, a parser regex and an
+  //  entry in SIGNALS below. pH is already wired in and waits for data.
+  // =====================================================================
+  const SEPSIS_CONFIG = {
+    trendWindowMin: 60,      // slope is fitted over this many minutes
+    minTrendSpanMin: 15,     // need at least this much data before a slope counts
+    smoothMin: 5,            // level checks use the median of the last N minutes (rejects spikes)
+    baselineMin: 30,         // first N minutes of monitoring = patient's baseline
+    persistMin: 5,           // a level must hold this long before the alert changes
+    evalEverySec: 15,        // how often (in data time) the engine re-assesses
+    weights: { temp: 0.45, moisture: 0.25, ph: 0.30 },
+    levels: { watch: 0.20, warning: 0.45, critical: 0.80 },   // risk index cut-offs (0..1)
+    temp: {
+      noContactBelow: 30.0,  // below this the dressing is not on skin (e.g. room temperature)
+      hypoSevere: 35.0, hypo: 36.0,
+      lowGrade: 38.0, fever: 38.3, highFever: 39.0,
+      riseWatch: 0.5, riseAlarm: 1.0,   // °C per hour
+      riseCountsAbove: 37.3,            // ignore rises that stay in the normal range
+    },
+    moisture: {              // raw "Water:" value from the sensor; calibrate to the dressing
+      moist: 5, wet: 10, saturated: 20,
+      riseWatch: 3,          // units per hour
+    },
+    ph: {                    // healing wounds are acidic; infected wounds trend alkaline
+      mild: 7.3, alkaline: 7.6, high: 8.0,
+      riseWatch: 0.2,        // pH units per hour
+      riseCountsAbove: 7.0,
+    },
+  };
+
+  const LEVELS = ['normal', 'watch', 'warning', 'critical'];
+  const LEVEL_TEXT = {
+    normal:   { chip: 'Normal',   title: 'No sepsis indicators' },
+    watch:    { chip: 'Watch',    title: 'Early warning signs — monitor closely' },
+    warning:  { chip: 'Warning',  title: 'Possible sepsis trend — clinical review advised' },
+    critical: { chip: 'Critical', title: 'Sepsis trend detected — escalate now' },
+  };
+
+  // ---------- serial line parsing (same format as the technical dashboard) ----------
+  //   "Temp: 23.50 °C / 74.30 °F  |  Water: 2"            (today)
+  //   "Temp: 23.50 °C / 74.30 °F  |  Water: 2  |  pH: 7.1" (once pH is added)
+  const PARSERS = {
+    temp: /Temp:\s*(-?\d+(?:\.\d+)?)/,
+    moisture: /Water:\s*(-?\d+(?:\.\d+)?)/,
+    ph: /pH:\s*(\d+(?:\.\d+)?)/i,
+  };
+  function parseLine(line) {
+    const out = {};
+    for (const k in PARSERS) {
+      if (k === 'temp' && /Temp:\s*Read Error/i.test(line)) continue;
+      const m = line.match(PARSERS[k]);
+      if (m) out[k] = parseFloat(m[1]);
+    }
+    return out;
+  }
+
+  // ---------- math helpers ----------
+  const MIN = 60000, HOUR = 3600000;
+  function lowerBound(arr, t) { let lo = 0, hi = arr.length; while (lo < hi) { const m = (lo + hi) >> 1; if (arr[m].t < t) lo = m + 1; else hi = m; } return lo; }
+  function since(arr, t) { return arr.slice(lowerBound(arr, t)); }
+  function median(vals) { if (!vals.length) return null; const s = [...vals].sort((a, b) => a - b); const m = s.length >> 1; return s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2; }
+  function slopePerHour(pts) {
+    if (pts.length < 5) return null;
+    const span = pts[pts.length - 1].t - pts[0].t;
+    if (span < SEPSIS_CONFIG.minTrendSpanMin * MIN) return null;
+    const t0 = pts[0].t; let n = 0, sx = 0, sy = 0, sxx = 0, sxy = 0;
+    for (const p of pts) { const x = (p.t - t0) / HOUR; n++; sx += x; sy += p.v; sxx += x * x; sxy += x * p.v; }
+    const d = n * sxx - sx * sx; return d ? (n * sxy - sx * sy) / d : null;
+  }
+  const fmt = (v, d) => (v == null || isNaN(v)) ? '—' : v.toFixed(d);
+  // GSAP is optional: if the CDN is unreachable or the user prefers reduced motion, everything still works without animation.
+  const FX = (window.gsap && !matchMedia('(prefers-reduced-motion: reduce)').matches) ? window.gsap : null;
+  const numState = new Map();
+  function setNum(el, v, d, suffix = '') {   // count numbers up/down to their new value
+    if (v == null || isNaN(v)) { numState.delete(el); el.innerHTML = '—' + suffix; return; }
+    const st = numState.get(el);
+    if (!FX || !st) { numState.set(el, { v, target: v }); el.innerHTML = v.toFixed(d) + suffix; return; }
+    if (st.target === v) return; st.target = v;
+    FX.to(st, { v, duration: 0.6, ease: 'power2.out', overwrite: true, onUpdate: () => { el.innerHTML = st.v.toFixed(d) + suffix; } });
+  }
+  function sweep(fn) {   // baby-blue wipe across the page while switching demo/live
+    if (!FX) return fn();
+    FX.timeline()
+      .set('#sweep', { transformOrigin: 'left center', scaleX: 0, autoAlpha: 1 })
+      .to('#sweep', { scaleX: 1, duration: 0.45, ease: 'expo.inOut' })
+      .call(fn)
+      .set('#sweep', { transformOrigin: 'right center' })
+      .to('#sweep', { scaleX: 0, duration: 0.55, ease: 'expo.inOut' })
+      .set('#sweep', { autoAlpha: 0 });
+  }
+  const sgn = (v, d) => (v >= 0 ? '+' : '−') + Math.abs(v).toFixed(d);
+
+  // ---------- per-signal assessment ----------
+  // Each returns { available, score 0..3, state, findings[] }.
+  const SIGNALS = [
+    { key: 'temp', label: 'Temperature', unit: '°C', d: 1, evaluate(v, slope) {
+        const c = SEPSIS_CONFIG.temp;
+        if (v == null) return { available: false, score: 0, state: 'No data', findings: [] };
+        if (v < c.noContactBelow) return { available: false, score: 0, state: 'No skin contact',
+          findings: [{ s: 'info', text: `Temperature ${fmt(v, 1)} °C is below body range, so the dressing is likely not on skin. Temperature is left out of the assessment.` }] };
+        let lvl = 0, state = 'Normal';
+        if (v >= c.highFever) { lvl = 3; state = 'High fever'; }
+        else if (v >= c.fever) { lvl = 2; state = 'Febrile'; }
+        else if (v >= c.lowGrade) { lvl = 1; state = 'Low-grade fever'; }
+        else if (v < c.hypoSevere) { lvl = 3; state = 'Severe hypothermia'; }
+        else if (v < c.hypo) { lvl = 2; state = 'Hypothermic'; }
+        let tr = 0;
+        if (slope != null && v >= c.riseCountsAbove) { if (slope >= c.riseAlarm) tr = 2; else if (slope >= c.riseWatch) tr = 1; }
+        const f = [];
+        if (lvl) f.push({ s: lvl, text: `Temperature ${fmt(v, 1)} °C: ${state.toLowerCase()} (${v < c.hypo ? '< ' + c.hypo.toFixed(1) : '≥ ' + (lvl === 3 ? c.highFever : lvl === 2 ? c.fever : c.lowGrade).toFixed(1)} °C)` });
+        if (tr) f.push({ s: tr + 1, text: `Temperature rising ${fmt(slope, 2)} °C/h over the last ${SEPSIS_CONFIG.trendWindowMin} min` });
+        return { available: true, score: Math.min(3, lvl + tr), state: tr && !lvl ? 'Rising' : state, findings: f };
+      } },
+    { key: 'moisture', label: 'Moisture', unit: '', d: 0, evaluate(v, slope) {
+        const c = SEPSIS_CONFIG.moisture;
+        if (v == null) return { available: false, score: 0, state: 'No data', findings: [] };
+        let lvl = 0, state = 'Dry';
+        if (v >= c.saturated) { lvl = 3; state = 'Saturated'; }
+        else if (v >= c.wet) { lvl = 2; state = 'Wet'; }
+        else if (v > c.moist) { lvl = 1; state = 'Moist'; }
+        const tr = (slope != null && slope >= c.riseWatch) ? 1 : 0;
+        const f = [];
+        if (lvl) f.push({ s: lvl, text: `Dressing moisture ${fmt(v, 0)}: ${state.toLowerCase()} dressing (exudate)` });
+        if (tr) f.push({ s: 2, text: `Exudate increasing ${fmt(slope, 1)} units/h over the last ${SEPSIS_CONFIG.trendWindowMin} min` });
+        return { available: true, score: Math.min(3, lvl + tr), state, findings: f };
+      } },
+    { key: 'ph', label: 'pH', unit: '', d: 2, evaluate(v, slope) {
+        const c = SEPSIS_CONFIG.ph;
+        if (v == null) return { available: false, score: 0, state: 'Sensor not yet integrated', findings: [] };
+        let lvl = 0, state = 'Acidic (healing)';
+        if (v >= c.high) { lvl = 3; state = 'Strongly alkaline'; }
+        else if (v >= c.alkaline) { lvl = 2; state = 'Alkaline'; }
+        else if (v >= c.mild) { lvl = 1; state = 'Mildly alkaline'; }
+        else if (v >= 7.0) state = 'Neutral';
+        const tr = (slope != null && v >= c.riseCountsAbove && slope >= c.riseWatch) ? 1 : 0;
+        const f = [];
+        if (lvl) f.push({ s: lvl, text: `Wound pH ${fmt(v, 2)}: ${state.toLowerCase()}, associated with bacterial colonisation` });
+        if (tr) f.push({ s: 2, text: `pH rising ${fmt(slope, 2)}/h over the last ${SEPSIS_CONFIG.trendWindowMin} min` });
+        return { available: true, score: Math.min(3, lvl + tr), state, findings: f };
+      } },
+  ];
+
+  // ---------- one patient record (live sensor or demo) with its own engine state ----------
+  function newRecord(kind) {
+    return { kind, series: { temp: [], moisture: [], ph: [] }, risk: [], log: [], readings: 0, first: null, last: null,
+      lastEval: -Infinity, level: 0, aboveSince: [0, null, null, null], belowSince: [null, null, null, null],
+      unack: false, assessment: null, lastLine: null };
+  }
+
+  function addReading(rec, t, vals) {
+    rec.readings++; if (rec.first == null) rec.first = t; rec.last = t;
+    for (const k in vals) if (rec.series[k] && vals[k] != null && !isNaN(vals[k])) rec.series[k].push({ t, v: vals[k] });
+    if (t - rec.lastEval >= SEPSIS_CONFIG.evalEverySec * 1000) { rec.lastEval = t; assess(rec, t); }
+  }
+
+  function assess(rec, now) {
+    const C = SEPSIS_CONFIG, sig = {};
+    for (const S of SIGNALS) {
+      const ser = rec.series[S.key];
+      const recent = since(ser, now - C.smoothMin * MIN).filter(p => p.t <= now);
+      const fresh = recent.length ? recent : [];
+      const v = median(fresh.map(p => p.v));
+      const slope = slopePerHour(since(ser, now - C.trendWindowMin * MIN));
+      const base = median(ser.filter(p => p.t <= rec.first + C.baselineMin * MIN).map(p => p.v));
+      sig[S.key] = { ...S.evaluate(v, slope), value: v, slope, baseline: base, latest: ser.length ? ser[ser.length - 1].v : null };
+    }
+    // weighted risk index over the signals that are actually available
+    let num = 0, den = 0;
+    for (const S of SIGNALS) if (sig[S.key].available) { num += C.weights[S.key] * sig[S.key].score; den += C.weights[S.key] * 3; }
+    let index = den ? num / den : 0;
+    const systemic = sig.temp.available && sig.temp.score > 0;
+    if (!systemic) index = Math.min(index, C.levels.warning - 0.01);   // local signs alone stay inside the Watch band
+    let raw = index >= C.levels.critical ? 3 : index >= C.levels.warning ? 2 : index >= C.levels.watch ? 1 : 0;
+    const avail = SIGNALS.filter(S => sig[S.key].available);
+    const strong = avail.filter(S => sig[S.key].score >= 2).length;
+    if (strong >= 2) raw = Math.max(raw, 2);                                               // two signals clearly abnormal together
+    if (sig.temp.available && sig.temp.score >= 3 && avail.some(S => S.key !== 'temp' && sig[S.key].score >= 2)) raw = 3; // high fever + local signs
+    if (avail.some(S => sig[S.key].score >= 2)) raw = Math.max(raw, 1);                   // any single clear abnormality = watch
+    if (!systemic) raw = Math.min(raw, 1);   // sepsis is systemic: without a temperature change, local signs cap at Watch
+
+    // persistence: change the displayed alert only after the level has held for persistMin
+    for (let i = 1; i < 4; i++) {
+      if (raw >= i) { if (rec.aboveSince[i] == null) rec.aboveSince[i] = now; rec.belowSince[i] = null; }
+      else { if (rec.belowSince[i] == null) rec.belowSince[i] = now; rec.aboveSince[i] = null; }
+    }
+    const hold = C.persistMin * MIN; let next = rec.level;
+    for (let i = 3; i > rec.level; i--) if (rec.aboveSince[i] != null && now - rec.aboveSince[i] >= hold) { next = i; break; }
+    if (next === rec.level && rec.level > 0 && rec.belowSince[rec.level] != null && now - rec.belowSince[rec.level] >= hold) next = raw;
+    if (next !== rec.level) {
+      const up = next > rec.level; rec.level = next;
+      const lv = LEVELS[next];
+      rec.log.unshift({ t: now, level: lv, text: up ? LEVEL_TEXT[lv].title : `Improved to ${LEVEL_TEXT[lv].chip}`,
+        detail: SIGNALS.flatMap(S => sig[S.key].findings.filter(f => f.s !== 'info')).map(f => f.text).slice(0, 3).join(' · ') });
+      rec.unack = up && next >= 1;
+    }
+    rec.risk.push({ t: now, v: Math.round(index * 100), raw });
+    // trajectory: risk index change over the last 30 min
+    const r30 = since(rec.risk, now - 30 * MIN); let traj = 'Stable';
+    if (r30.length >= 3) { const d = r30[r30.length - 1].v - r30[0].v; traj = d >= 8 ? 'Worsening' : d <= -8 ? 'Improving' : 'Stable'; }
+    else traj = '—';
+    rec.assessment = { t: now, sig, index, raw, systemic, avail: avail.map(S => S.label), traj };
+  }
+
+  // =====================================================================
+  //  DEMO SCENARIO — simulated patient, 8 h compressed into ~40 s
+  //  0–2 h stable · 2–4 h local wound changes · 4–6 h fever develops · 6–8 h sepsis picture
+  // =====================================================================
+  const DEMO = {
+    stepMin: 1, pointsPerTick: 1, tickMs: 80, hours: 8,
+    keys: {   // [hour, value]
+      temp:     [[0, 36.8], [2, 36.9], [3, 37.1], [4, 37.3], [5, 38.1], [6, 38.7], [7, 39.2], [8, 39.4]],
+      moisture: [[0, 2], [2, 3], [3, 7], [4, 11], [5, 13], [6, 16], [7, 19], [8, 22]],
+      ph:       [[0, 6.4], [2, 6.6], [3, 7.1], [4, 7.4], [5, 7.7], [6, 7.9], [7, 8.1], [8, 8.2]],
+    },
+    noise: { temp: 0.06, moisture: 0.8, ph: 0.03 },
+  };
+  function interp(keys, h) {
+    for (let i = 1; i < keys.length; i++) if (h <= keys[i][0]) { const [h0, v0] = keys[i - 1], [h1, v1] = keys[i]; return v0 + (v1 - v0) * (h - h0) / (h1 - h0); }
+    return keys[keys.length - 1][1];
+  }
+  const gauss = () => (Math.random() + Math.random() + Math.random() - 1.5) / 1.5;
+  let demo = null, demoTimer = null;
+  function startDemo() {
+    demo = newRecord('demo'); demo.withPh = $('demoPh').checked; demo.start = Date.now(); demo.step = 0;
+    view = demo; $('demoBtn').textContent = 'Stop demo'; $('demoBtn').classList.add('stop'); $('demoPh').disabled = true;
+    demoTimer = setInterval(() => {
+      for (let k = 0; k < DEMO.pointsPerTick; k++) {
+        const h = demo.step * DEMO.stepMin / 60;
+        if (h > DEMO.hours) { clearInterval(demoTimer); demoTimer = null; $('demoBtn').textContent = 'Exit demo'; break; }
+        const t = demo.start + demo.step * DEMO.stepMin * MIN;
+        const vals = {
+          temp: +(interp(DEMO.keys.temp, h) + gauss() * DEMO.noise.temp).toFixed(2),
+          moisture: Math.max(0, Math.round(interp(DEMO.keys.moisture, h) + gauss() * DEMO.noise.moisture)),
+        };
+        if (demo.withPh) vals.ph = +(interp(DEMO.keys.ph, h) + gauss() * DEMO.noise.ph).toFixed(2);
+        demo.lastLine = `Temp: ${vals.temp.toFixed(2)} °C  |  Water: ${vals.moisture}` + (vals.ph != null ? `  |  pH: ${vals.ph}` : '');
+        addReading(demo, t, vals); demo.step++;
+      }
+      scheduleRender();
+    }, DEMO.tickMs);
+    render();
+  }
+  function stopDemo() {
+    if (demoTimer) clearInterval(demoTimer); demoTimer = null; demo = null; view = live;
+    $('demoBtn').textContent = 'Run demo scenario'; $('demoBtn').classList.remove('stop'); $('demoPh').disabled = false;
+    render();
+  }
+
+  // =====================================================================
+  //  UI
+  // =====================================================================
+  const $ = id => document.getElementById(id);
+  const live = newRecord('live');
+  let view = live, bridge = { state: 'starting', port: null }, connected = false;
+
+  for (const id of ['ptName', 'ptSite']) {
+    $(id).value = localStorage.getItem('duoband.' + id) || '';
+    $(id).addEventListener('input', () => localStorage.setItem('duoband.' + id, $(id).value));
+  }
+
+  // chart plugin: shaded reference bands + dashed threshold lines
+  const refPlugin = { id: 'refs', beforeDatasetsDraw(chart, _a, opts) {
+    const { ctx, chartArea: a, scales: { y } } = chart; if (!a || !opts) return;
+    ctx.save();
+    for (const b of opts.bands || []) {
+      const y1 = y.getPixelForValue(b.to), y2 = y.getPixelForValue(b.from);
+      ctx.fillStyle = b.color; ctx.fillRect(a.left, Math.max(a.top, y1), a.right - a.left, Math.min(a.bottom, y2) - Math.max(a.top, y1));
+    }
+    for (const l of opts.lines || []) {
+      const py = y.getPixelForValue(l.y); if (py < a.top || py > a.bottom) continue;
+      ctx.strokeStyle = l.color; ctx.setLineDash([5, 4]); ctx.lineWidth = 1.2;
+      ctx.beginPath(); ctx.moveTo(a.left, py); ctx.lineTo(a.right, py); ctx.stroke();
+    }
+    ctx.restore();
+  } };
+  Chart.register(refPlugin);
+  Chart.defaults.font.family = getComputedStyle(document.body).fontFamily;
+  Chart.defaults.color = '#5d778b';
+
+  const clock = ms => { const d = new Date(ms); return d.getHours().toString().padStart(2, '0') + ':' + d.getMinutes().toString().padStart(2, '0'); };
+  function makeChart(id, color, label, d, refs, yOpts) {
+    return new Chart($(id), {
+      type: 'line',
+      data: { datasets: [{ label, data: [], borderColor: color, backgroundColor: color + '22', borderWidth: 2, pointRadius: 0, pointHoverRadius: 4, tension: 0, fill: false, stepped: false }] },
+      options: {
+        animation: false, responsive: true, maintainAspectRatio: false, parsing: false, normalized: true,
+        interaction: { mode: 'nearest', axis: 'x', intersect: false },
+        scales: {
+          x: { type: 'linear', grid: { color: '#eef6fb' }, ticks: { maxTicksLimit: 7, callback: v => clock(v) } },
+          y: { grid: { color: '#eef6fb' }, ...yOpts },
+        },
+        plugins: { legend: { display: false }, refs,
+          tooltip: { callbacks: { title: it => it.length ? clock(it[0].parsed.x) : '', label: it => `${label}: ${it.parsed.y.toFixed(d)}` } } },
+      },
+    });
+  }
+  const C = SEPSIS_CONFIG;
+  const charts = {
+    risk: makeChart('riskChart', '#2b86c5', 'Risk index', 0,
+      { bands: [{ from: C.levels.watch * 100, to: C.levels.warning * 100, color: 'rgba(185,137,0,.08)' }, { from: C.levels.warning * 100, to: C.levels.critical * 100, color: 'rgba(221,101,18,.09)' }, { from: C.levels.critical * 100, to: 100, color: 'rgba(212,42,63,.09)' }] },
+      { min: 0, max: 100, ticks: { callback: v => v + '%' } }),
+    temp: makeChart('tempChart', '#2b86c5', 'Temperature °C', 1,
+      { bands: [{ from: C.temp.hypo, to: C.temp.lowGrade, color: 'rgba(137,207,240,.18)' }], lines: [{ y: C.temp.fever, color: '#dd6512' }, { y: C.temp.highFever, color: '#d42a3f' }] },
+      { suggestedMin: 35.5, suggestedMax: 39.5 }),
+    moisture: makeChart('moistureChart', '#2b86c5', 'Moisture', 0,
+      { lines: [{ y: C.moisture.moist, color: '#b98900' }, { y: C.moisture.wet, color: '#dd6512' }, { y: C.moisture.saturated, color: '#d42a3f' }] },
+      { suggestedMin: 0, suggestedMax: 15 }),
+    ph: makeChart('phChart', '#2b86c5', 'pH', 2,
+      { bands: [{ from: 4, to: C.ph.mild, color: 'rgba(137,207,240,.18)' }], lines: [{ y: C.ph.alkaline, color: '#dd6512' }, { y: C.ph.high, color: '#d42a3f' }] },
+      { suggestedMin: 5.5, suggestedMax: 8.5 }),
+  };
+  charts.risk.data.datasets[0].stepped = 'before';
+  charts.risk.data.datasets[0].fill = 'origin';
+  charts.risk.data.datasets[0].backgroundColor = 'rgba(137,207,240,.35)';
+
+  function decimate(pts, max = 1200) { if (pts.length <= max) return pts; const step = pts.length / max, out = []; for (let i = 0; i < pts.length; i += step) out.push(pts[Math.floor(i)]); out.push(pts[pts.length - 1]); return out; }
+  function setChart(ch, pts, x0, x1) {
+    ch.data.datasets[0].data = decimate(pts).map(p => ({ x: p.t, y: p.v }));
+    ch.options.scales.x.min = x0; ch.options.scales.x.max = x1; ch.update('none');
+  }
+
+  const dur = ms => { const m = Math.max(0, Math.round(ms / MIN)); return m < 60 ? `${m} min` : `${Math.floor(m / 60)} h ${m % 60} min`; };
+  const ago = ms => { const s = Math.round(ms / 1000); return s < 60 ? `${s} s ago` : s < 3600 ? `${Math.round(s / 60)} min ago` : `${Math.floor(s / 3600)} h ago`; };
+
+  let pending = false;
+  function scheduleRender() { if (!pending) { pending = true; requestAnimationFrame(() => { pending = false; render(); }); } }
+
+  const shown = { rec: null, level: -1, log: 0, find: 0, states: {} };
+  let titleSplit = null;   // revert before changing the title, or SplitText restores the old text
+  function animateLevel(lv, up) {
+    if (!FX) return;
+    FX.fromTo('#levelChip', { scale: 0.5, autoAlpha: 0 }, { scale: 1, autoAlpha: 1, duration: 0.55, ease: 'back.out(2.4)' });
+    const t = $('alertTitle');
+    if (window.SplitText) titleSplit = new SplitText(t, { type: 'words' });
+    const parts = titleSplit ? titleSplit.words : [t];
+    FX.from(parts, { yPercent: 80, autoAlpha: 0, duration: 0.6, stagger: 0.04, ease: 'power3.out' });
+    FX.from('#alertCard', { backgroundColor: '#ffffff', duration: 1.2, ease: 'power2.out', clearProps: 'backgroundColor' });
+    if (up && (lv === 'warning' || lv === 'critical')) FX.fromTo('#alertCard', { x: -10 }, { x: 0, duration: 0.8, ease: 'elastic.out(1, 0.25)', clearProps: 'x' });
+  }
+  function render() {
+    const rec = view, a = rec.assessment, isDemo = rec.kind === 'demo';
+    const sameRec = shown.rec === rec; if (!sameRec) { shown.rec = rec; shown.log = rec.log.length; shown.find = -1; shown.states = {}; }
+
+    // status line
+    const dot = $('statusDot'), st = $('statusText');
+    if (isDemo) { dot.className = 'dot demo'; st.innerHTML = '<b>Demo scenario</b> · simulated patient, 8 hours compressed into about 40 seconds. Not real patient data.'; }
+    else if (!connected) { dot.className = 'dot bad'; st.textContent = 'Bridge not running · no live sensor data'; }
+    else if (bridge.state === 'connected') {
+      const stale = rec.last && Date.now() - rec.last > 10000;
+      dot.className = 'dot ' + (stale ? 'warn' : 'ok');
+      st.textContent = `Live from sensor${bridge.port ? ' on ' + bridge.port : ''}` + (stale ? ' · no reading for ' + ago(Date.now() - rec.last).replace(' ago', '') : '');
+    } else { dot.className = 'dot warn'; st.textContent = { waiting: 'Waiting for the dressing to be plugged in…', busy: `Port ${bridge.port || ''} is busy (close the Arduino Serial Monitor)`, paused: 'Bridge paused (port released for upload)' }[bridge.state] || 'Connecting…'; }
+    const tagLabels = SIGNALS.map(S => S.key === 'ph' && !rec.series.ph.length ? 'pH pending' : S.label.toLowerCase());
+    $('sensorTag').textContent = 'Sensors: ' + tagLabels.join(', ');
+    $('sensorTag').className = 'tag' + (isDemo ? ' demo' : '');
+
+    // alert area
+    const lv = LEVELS[rec.level], card = $('alertCard');
+    card.dataset.level = lv; card.classList.toggle('unack', rec.unack);
+    $('levelChip').className = 'level-chip ' + lv; $('levelChip').textContent = LEVEL_TEXT[lv].chip;
+    if (shown.level !== rec.level) {
+      if (titleSplit) { titleSplit.revert(); titleSplit = null; }
+      $('alertTitle').textContent = LEVEL_TEXT[lv].title;
+      if (sameRec && shown.level >= 0) animateLevel(lv, rec.level > shown.level);
+      shown.level = rec.level;
+    }
+    $('ackBtn').hidden = !rec.unack;
+    const fl = $('findings'); fl.innerHTML = '';
+    if (!a) {
+      $('alertSub').textContent = rec.readings ? 'Collecting data…' : 'Waiting for sensor readings.';
+      setNum($('riskNum'), null, 0); $('trajectory').textContent = 'Trajectory: —'; $('coverage').textContent = 'Signals assessed: —';
+    } else {
+      const since = rec.log.length ? rec.log[0].t : null;
+      const rawTxt = a.raw !== rec.level ? ` Current readings point to ${LEVEL_TEXT[LEVELS[a.raw]].chip}; the alert changes if that holds for ${C.persistMin} min.` : '';
+      $('alertSub').textContent = (rec.level && since ? `Since ${clock(since)} (${dur(a.t - since)}).` : 'All assessed signals within expected range.') + rawTxt;
+      setNum($('riskNum'), Math.round(a.index * 100), 0, '%');
+      $('trajectory').textContent = 'Trajectory: ' + a.traj;
+      const items = SIGNALS.flatMap(S => a.sig[S.key].findings);
+      if (!a.systemic && a.raw >= 1 && a.sig.temp.available) items.push({ s: 'info', text: 'No temperature change yet: local wound signs only, capped at Watch until temperature rises.' });
+      if (!a.sig.temp.available && items.some(f => f.s !== 'info')) items.push({ s: 'info', text: 'Without skin temperature, sepsis cannot be assessed; local wound signs are capped at Watch.' });
+      if (!items.length) items.push({ s: 0, text: 'No abnormal findings in the assessed signals.' });
+      for (const f of items) { const li = document.createElement('li'); li.className = f.s === 'info' ? 'info' : 's' + f.s; li.innerHTML = '<i></i><span></span>'; li.lastChild.textContent = f.text; fl.appendChild(li); }
+      if (FX && items.length !== shown.find && shown.find >= 0) FX.from(fl.children, { x: -12, autoAlpha: 0, duration: 0.45, stagger: 0.05, ease: 'power3.out' });
+      shown.find = items.length;
+      const missing = SIGNALS.filter(S => !a.sig[S.key].available).map(S => S.label + (S.key === 'ph' && !rec.series.ph.length ? ' (not integrated)' : ` (${a.sig[S.key].state.toLowerCase()})`));
+      $('coverage').textContent = `Signals assessed: ${a.avail.join(', ') || 'none'}` + (missing.length ? ` · Not assessed: ${missing.join(', ')}` : '');
+    }
+
+    // alert log
+    const log = $('alertLog'); log.innerHTML = '';
+    if (!rec.log.length) log.innerHTML = '<li class="empty">No alerts yet.</li>';
+    for (const e of rec.log.slice(0, 50)) {
+      const li = document.createElement('li'); li.className = e.level;
+      li.innerHTML = '<time></time><b></b><div class="empty"></div>';
+      li.children[0].textContent = clock(e.t) + (isDemo ? ` · sim +${dur(e.t - rec.first)}` : ` · ${new Date(e.t).toLocaleDateString()}`);
+      li.children[1].textContent = `${LEVEL_TEXT[e.level].chip}: ${e.text}`; li.children[2].textContent = e.detail || '';
+      log.appendChild(li);
+    }
+    if (FX && sameRec && rec.log.length > shown.log && log.firstChild) {
+      FX.from(log.firstChild, { x: 24, autoAlpha: 0, duration: 0.6, ease: 'power3.out' });
+      FX.from(log.firstChild, { backgroundColor: 'rgba(137, 207, 240, .45)', duration: 1.6, ease: 'power1.out', clearProps: 'backgroundColor' });
+    }
+    shown.log = rec.log.length;
+
+    // vitals
+    const sig = a ? a.sig : {};
+    const vt = (key, valEl, stateEl, metaEl, unit, d) => {
+      const s = sig[key], ser = rec.series[key], latest = ser.length ? ser[ser.length - 1].v : null;
+      setNum($(valEl), latest, d, unit ? `<small>${unit}</small>` : '');
+      if (!s || latest == null) { $(stateEl).className = 'state st-na'; $(stateEl).textContent = key === 'ph' ? 'Sensor not yet integrated' : 'No data'; return; }
+      $(stateEl).className = 'state ' + (s.available ? 'st-' + Math.min(3, s.score) : 'st-na'); $(stateEl).textContent = s.state;
+      if (FX && shown.states[key] && shown.states[key] !== s.state) FX.fromTo('#' + stateEl, { y: 8, autoAlpha: 0 }, { y: 0, autoAlpha: 1, duration: 0.45, ease: 'power3.out' });
+      shown.states[key] = s.state;
+      const bits = [];
+      if (s.slope != null) bits.push(`Trend ${sgn(s.slope, d === 0 ? 1 : 2)}/h`); else bits.push('Trend: need 15 min of data');
+      if (s.baseline != null) bits.push(`baseline ${fmt(s.baseline, d)}`);
+      $(metaEl).textContent = bits.join(' · ');
+    };
+    vt('temp', 'tempVal', 'tempState', 'tempMeta', '°C', 1);
+    vt('moisture', 'moistureVal', 'moistureState', 'moistureMeta', '', 0);
+    vt('ph', 'phVal', 'phState', 'phMeta', '', 2);
+    const hasPh = rec.series.ph.length > 0;
+    $('v-ph').classList.toggle('pending', !hasPh);
+    if (!hasPh) $('phMeta').textContent = 'Included automatically once readings arrive.';
+    $('phOverlay').hidden = hasPh;
+    const tOv = $('tempOverlay'); const noContact = sig.temp && !sig.temp.available && rec.series.temp.length;
+    tOv.hidden = !noContact; if (noContact) tOv.textContent = `Latest ${fmt(sig.temp.value, 1)} °C: below body range, so the dressing is probably not on skin. Readings are still recorded in the technical view.`;
+    $('durVal').textContent = rec.first != null ? dur(rec.last - rec.first) : '—';
+    $('lastVal').textContent = rec.last == null ? 'No readings yet' : isDemo ? `Simulated time +${dur(rec.last - rec.first)}` : `Last reading ${ago(Date.now() - rec.last)}`;
+    $('countVal').textContent = `${rec.readings.toLocaleString()} readings`;
+
+    // charts
+    const win = +$('windowSel').value * 1000, x1 = rec.last ?? Date.now(), x0 = rec.first == null ? x1 - (win || HOUR) : win ? Math.max(x1 - win, rec.first) : rec.first;
+    setChart(charts.risk, since(rec.risk, x0), x0, x1);
+    const tempPts = since(rec.series.temp, x0);
+    charts.temp.options.scales.y.suggestedMin = noContact ? undefined : 35.5;
+    setChart(charts.temp, tempPts, x0, x1);
+    setChart(charts.moisture, since(rec.series.moisture, x0), x0, x1);
+    setChart(charts.ph, since(rec.series.ph, x0), x0, x1);
+  }
+
+  $('ackBtn').addEventListener('click', () => {
+    view.unack = false;
+    if (view.log[0]) view.log[0].detail = (view.log[0].detail ? view.log[0].detail + ' · ' : '') + `Acknowledged ${clock(Date.now())}`;
+    render();
+  });
+  $('demoBtn').addEventListener('click', () => sweep(() => demo ? stopDemo() : startDemo()));
+  $('windowSel').addEventListener('change', render);
+  setInterval(() => { if (view === live) render(); }, 5000);
+
+  // ---------- live data from bridge.py ----------
+  let replaying = false;
+  function connect() {
+    let es;
+    try { es = new EventSource('/events'); } catch (e) { $('banner').style.display = 'block'; render(); return; }
+    es.addEventListener('reset', () => { Object.assign(live, newRecord('live')); });
+    es.addEventListener('history', e => {
+      replaying = true;
+      for (const m of JSON.parse(e.data)) { const v = parseLine(m.line); if (Object.keys(v).length) addReading(live, m.t, v); }
+      replaying = false; connected = true; $('banner').style.display = 'none'; render();
+    });
+    es.addEventListener('line', e => { const m = JSON.parse(e.data); const v = parseLine(m.line); if (Object.keys(v).length) { addReading(live, m.t, v); if (view === live) scheduleRender(); } });
+    es.addEventListener('status', e => { bridge = JSON.parse(e.data); connected = true; $('banner').style.display = 'none'; if (view === live) scheduleRender(); });
+    es.onerror = () => { connected = false; $('banner').style.display = 'block'; if (view === live) render(); };
+  }
+  if (location.protocol === 'file:') { $('banner').style.display = 'block'; render(); } else connect();
+  render();
+
+  // ---------- GSAP: page intro + magnetic controls ----------
+  if (FX) {
+    const chars = window.SplitText ? new SplitText('h1', { type: 'chars' }).chars : 'h1';
+    FX.timeline({ defaults: { ease: 'power3.out' } })
+      .from('.eyebrow', { y: 12, autoAlpha: 0, duration: 0.6 })
+      .from(chars, { yPercent: 100, autoAlpha: 0, duration: 0.7, stagger: 0.025 }, '<0.1')
+      .from('.rule', { scaleX: 0, duration: 1.2, ease: 'expo.out' }, '<0.1')
+      .from('.patient label, .controls > *', { y: 14, autoAlpha: 0, duration: 0.6, stagger: 0.05 }, '<0.15')
+      .from('.status > *', { y: 10, autoAlpha: 0, duration: 0.5, stagger: 0.06 }, '<0.2')
+      .from('.alerts .card, .vitals .card, .charts .card', { y: 30, autoAlpha: 0, duration: 0.8, stagger: 0.06, clearProps: 'transform' }, '<0.1')
+      .from('footer', { autoAlpha: 0, duration: 0.6 }, '-=0.3');
+    document.querySelectorAll('.controls button, .controls .btn, #ackBtn').forEach(el => {
+      const xTo = FX.quickTo(el, 'x', { duration: 0.5, ease: 'power3.out' });
+      const yTo = FX.quickTo(el, 'y', { duration: 0.5, ease: 'power3.out' });
+      el.addEventListener('pointermove', e => { const r = el.getBoundingClientRect(); xTo((e.clientX - r.left - r.width / 2) * 0.18); yTo((e.clientY - r.top - r.height / 2) * 0.3); });
+      el.addEventListener('pointerleave', () => { xTo(0); yTo(0); });
+    });
+  }
+
+  // exposed for console testing
+  window.DuoBandClinical = { SEPSIS_CONFIG, parseLine, startDemo, stopDemo, get view() { return view; } };
+})();
+</script>
+</body>
+</html>
