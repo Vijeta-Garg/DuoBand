@@ -1,0 +1,226 @@
+=====================================================================
+  DUOBAND DASHBOARD - HOW IT WORKS
+  Files in the dashboard folder:
+    start_dashboard.bat   double-click this to start everything
+    bridge.py             reads the Arduino, acts as the serial monitor
+    index.html            the dashboard page (graphs + serial monitor)
+=====================================================================
+
+1. THE BIG PICTURE
+---------------------------------------------------------------------
+
+   Temp sensor (pin 2) --+
+                         +--> Arduino --USB--> bridge.py --> dashboard page
+   Water sensor (A0) ----+                     |             (browser)
+                                               +--> prints every line in
+                                                    its window = your
+                                                    serial monitor
+
+ WHY A BRIDGE?
+ Windows lets only ONE program open a COM port at a time. If the Arduino
+ IDE Serial Monitor has the port, nothing else can read it, and the other
+ way round. So bridge.py is the one program that opens the port. It:
+   - prints every line EXACTLY as the Arduino sent it (its window works
+     just like the Arduino IDE Serial Monitor, and you can type in it
+     too), and
+   - sends the same lines to the dashboard page at the same moment.
+ You get the serial monitor and the live graphs together, both showing
+ the same data.
+
+ The page also has its own "Serial Monitor" box at the bottom with the
+ exact same lines.
+
+
+2. HOW TO START
+---------------------------------------------------------------------
+
+ 1. Upload the sketch with the Arduino IDE as usual.
+ 2. CLOSE the Arduino IDE Serial Monitor (the bridge replaces it).
+ 3. Double-click  dashboard\start_dashboard.bat
+    - A black window opens. This is your serial monitor.
+    - Your browser opens http://localhost:8765 automatically.
+ 4. Leave the black window open while you use the dashboard.
+    Closing it stops everything.
+
+ The bridge finds the Arduino by itself. If it picks the wrong port:
+     python bridge.py --port COM5
+
+ Requirements: Python with pyserial (already installed on this PC),
+ and an internet connection the first time the page loads its chart
+ library.
+
+
+3. UPLOADING A NEW SKETCH WHILE THE BRIDGE IS RUNNING
+---------------------------------------------------------------------
+
+ An upload also needs the COM port. Either:
+   - type  :pause  in the bridge window, upload, then type  :resume
+   - or close the bridge window, upload, and start it again.
+
+ Bridge window commands:
+   :pause    release the COM port
+   :resume   take the port back
+   :quit     exit
+   anything else is sent to the Arduino, like the Serial Monitor's
+   input box
+
+
+4. WHAT'S ON THE PAGE
+---------------------------------------------------------------------
+
+ TOP BAR
+   Time window   how much history the graphs show (1 min .. All)
+   °C / °F       temperature unit
+   Clear         clears the graphs on this page. Refreshing the page
+                 brings everything back from the bridge.
+
+ STATUS LINE
+   green  = Arduino connected and readings arriving
+   amber  = connected but no reading for a while / waiting for Arduino
+   red    = bridge not running, or the COM port is busy
+   LIVE badge flashes green each time a new reading arrives
+
+ STAT CARDS
+   Temperature   latest value, exactly as the Arduino printed it
+   Moisture      latest "Water:" value, exactly as printed, plus
+                 Dry / Damp in the matching color
+   Avg interval  typical seconds between readings
+   Temp errors   how many "Temp: Read Error" lines arrived
+
+ GRAPHS
+   Temperature vs Time   orange line
+                         "Increasing!" badge flashes next to the title
+                         when the newest reading is at least 0.2 °C
+                         above the lowest reading of the last 30 s.
+                         It disappears once the temperature stops rising
+                         (within 30 s).
+   Moisture vs Time      AMBER while dry (Water <= 5)
+                         BLUE  while damp (Water > 5)
+                         dashed line = the dry/damp cutoff
+   x-axis = minutes:seconds since the first reading
+   Hover any point to see its exact value.
+   The biggest dot is the newest reading.
+
+ SERIAL MONITOR (bottom of page)
+   Every line the Arduino sent, unchanged, newest at the bottom.
+   "Show timestamp" adds the time each line arrived.
+   "Autoscroll" keeps it at the newest line.
+
+
+5. THE DATA IS PLOTTED EXACTLY
+---------------------------------------------------------------------
+
+ Each plotted value is the number from the serial line, unchanged:
+
+   Temp: 23.50 °C / 74.30 °F  |  Water: 2
+         -----     -----               -
+         °C        °F                  moisture
+         value     value               value
+
+ - °C mode plots the °C number; °F mode plots the Arduino's own °F
+   number. Nothing is converted, rounded, smoothed or filtered.
+ - A "Temp: Read Error" line plots no temperature point (there is no
+   number), but its Water value is still plotted.
+ - Lines without "Temp:" or "Water:" (like the startup message) show
+   in the serial monitor but aren't plotted.
+
+ Why the earlier version showed wrong numbers: the "Demo data" button
+ generated FAKE readings (including made-up moisture values in the
+ hundreds). It has been removed, so everything you see now comes from
+ the Arduino.
+
+
+6. WHY THE GRAPHS DON'T SHOW FAKE FLUCTUATIONS
+---------------------------------------------------------------------
+
+ These change only how the graph is DRAWN, never the values:
+
+ a) Straight lines between readings. Curved lines overshoot and draw
+    bumps the sensor never reported.
+
+ b) The temperature axis is fixed at 20 to 25 °C (68 to 77 °F), so it
+    doesn't rescale itself and exaggerate tiny changes. If a reading
+    falls outside that range, the axis widens just enough to show it,
+    so no reading is ever hidden.
+
+ c) The moisture axis is fixed at 1 to 15, so the dry/damp line at 5
+    is always in the same place. As with temperature, it widens only
+    if a reading is outside the range (for example a 0).
+
+
+7. HOW THE UNEVEN TIMING IS HANDLED
+---------------------------------------------------------------------
+
+ The sketch sends about one line every 1.75 s (750 ms temperature
+ conversion + 1 s delay + any retries), but not exactly, and it can
+ pause.
+
+ a) Real timestamps. The bridge stamps each line the moment it
+    arrives, and the point is placed at that time. Uneven timing shows
+    as uneven spacing.
+
+ b) Whole lines only. USB data arrives in random-sized pieces. The
+    bridge waits for the end of a line before passing it on, so a
+    half line is never shown or plotted.
+
+ c) Gaps break the line. If nothing arrives for more than 3x the usual
+    interval (at least 5 s), the line is broken instead of drawn
+    straight across the missing time.
+
+ d) Live scrolling. The graph scrolls about 30 times a second even
+    when no data arrives, so a stalled sensor is obvious.
+
+ e) Reconnects. If the Arduino is unplugged or reset, the bridge keeps
+    retrying and carries on when it comes back. If the page loses the
+    bridge, it reconnects by itself and reloads all readings.
+
+
+8. SETTINGS YOU CAN CHANGE
+---------------------------------------------------------------------
+
+ In index.html (top of the <script> section):
+   DAMP_THRESHOLD   5     Water value above this = damp
+   TEMP_AXIS_C      [20, 25]  temperature axis range in °C
+   WATER_AXIS       [1, 15]   moisture axis range
+   MIN_GAP_SEC      5     shortest pause that breaks the line
+   GAP_FACTOR       3     pause > this x usual interval breaks line
+   STALE_FACTOR     3     status turns amber after this x interval
+   MONITOR_LINES    1000  lines kept in the on-page serial monitor
+   RISE_C           0.2   "Increasing!" shows for a rise of at least
+                          this many °C ...
+   RISE_WINDOW_SEC  30    ... within this many seconds
+
+ bridge.py options:
+   --port COM5      use a specific port instead of auto-detect
+   --baud 9600      must match Serial.begin() in the sketch
+   --no-browser     don't open the browser automatically
+
+ After editing index.html, just refresh the browser.
+ After editing bridge.py, close and restart the bridge.
+
+
+9. TROUBLESHOOTING
+---------------------------------------------------------------------
+
+ Page says "bridge isn't running"
+    Start start_dashboard.bat. Open the page at http://localhost:8765.
+    Double-clicking index.html directly won't work.
+
+ Status says the port is in use
+    Close the Arduino IDE Serial Monitor / Serial Plotter, or wait for
+    an upload to finish. The bridge retries every 2 seconds.
+
+ Bridge says "No Arduino found"
+    Check the USB cable, or give the port:  python bridge.py --port COM5
+    (the port is shown in the Arduino IDE under Tools > Port).
+
+ Garbled text in the serial monitor
+    The baud rate doesn't match. Use --baud with the same number as
+    Serial.begin().
+
+ Lots of "Read Error" lines
+    Check the DS18B20 wiring and the 4.7 kOhm pull-up resistor between
+    the data pin (pin 2) and 5V.
+
+ Data lasts as long as the bridge window is open. Closing the bridge
+ clears it.

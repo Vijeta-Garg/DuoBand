@@ -1,0 +1,437 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>DUOBAND</title>
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+<style>
+  :root {
+    --bg: #f6f7f9; --card: #ffffff; --text: #1d2330; --muted: #6b7280;
+    --border: #e3e6eb; --temp: #e4572e; --water: #2e86de; --dry: #b7791f;
+    --ok: #1f9d55; --warn: #d97706; --bad: #dc2626;
+    --mono-bg: #f1f3f6;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #12151b; --card: #1b1f27; --text: #e6e8ec; --muted: #9aa3b2;
+      --border: #2a303b; --temp: #ff7a54; --water: #5aa9f0; --dry: #e0a64b;
+      --mono-bg: #14171d;
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif; background: var(--bg); color: var(--text); }
+  main { max-width: 1100px; margin: 0 auto; padding: 20px 16px 40px; }
+  header { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 12px; }
+  h1 { font-size: 1.35rem; margin: 0; }
+  .controls { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+  button, select {
+    font: inherit; padding: 7px 12px; border-radius: 8px; border: 1px solid var(--border);
+    background: var(--card); color: var(--text); cursor: pointer;
+  }
+  .status { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; font-size: .9rem; color: var(--muted); margin-bottom: 14px; }
+  .dot { width: 10px; height: 10px; border-radius: 50%; background: var(--muted); flex: none; }
+  .dot.ok { background: var(--ok); } .dot.warn { background: var(--warn); } .dot.bad { background: var(--bad); }
+  .live { font-size: .7rem; font-weight: 700; letter-spacing: .05em; padding: 2px 7px; border-radius: 999px;
+          border: 1px solid var(--border); color: var(--muted); transition: background .3s, color .3s; }
+  .live.flash { background: var(--ok); border-color: var(--ok); color: #fff; transition: none; }
+  .stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 12px; margin-bottom: 16px; }
+  .stat { background: var(--card); border: 1px solid var(--border); border-radius: 12px; padding: 12px 14px; }
+  .stat .label { font-size: .8rem; color: var(--muted); }
+  .stat .value { font-size: 1.5rem; font-weight: 600; margin-top: 2px; font-variant-numeric: tabular-nums; }
+  .stat .sub { font-size: .8rem; color: var(--muted); margin-top: 2px; }
+  .charts { display: grid; grid-template-columns: 1fr; gap: 16px; }
+  @media (min-width: 900px) { .charts { grid-template-columns: 1fr 1fr; } }
+  .card { background: var(--card); border: 1px solid var(--border); border-radius: 12px; padding: 14px; min-width: 0; }
+  .card h2 { font-size: 1rem; margin: 0 0 8px; }
+  .key { font-size: .78rem; font-weight: 400; color: var(--muted); margin-left: 10px; white-space: nowrap; }
+  .rising { display: none; margin-left: 10px; padding: 2px 8px; border-radius: 999px; font-size: .78rem; font-weight: 700;
+            color: #fff; background: var(--temp); vertical-align: 1px; animation: rise-pulse 1s ease-in-out infinite; }
+  .rising.on { display: inline-block; }
+  @keyframes rise-pulse { 50% { opacity: .55; } }
+  @media (prefers-reduced-motion: reduce) { .rising { animation: none; } }
+  .key i { display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-right: 4px; vertical-align: -1px; }
+  .chart-wrap { position: relative; height: 300px; }
+  .monitor { margin-top: 16px; }
+  .monitor-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 8px; }
+  .monitor-head label { font-size: .85rem; color: var(--muted); margin-left: 12px; cursor: pointer; }
+  pre#log { background: var(--mono-bg); border: 1px solid var(--border); border-radius: 8px; padding: 10px;
+            height: 220px; overflow: auto; font: .82rem/1.45 Consolas, ui-monospace, monospace; margin: 0; white-space: pre-wrap; }
+  .banner { background: var(--card); border: 1px solid var(--warn); border-radius: 12px; padding: 12px 14px; margin-bottom: 14px; display: none; }
+  .banner code { background: var(--mono-bg); padding: 1px 5px; border-radius: 4px; }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <h1>DUOBAND</h1>
+    <div class="controls">
+      <select id="windowSel" title="Time window">
+        <option value="60">Last 1 min</option>
+        <option value="300" selected>Last 5 min</option>
+        <option value="900">Last 15 min</option>
+        <option value="3600">Last 1 hour</option>
+        <option value="0">All</option>
+      </select>
+      <select id="unitSel" title="Temperature unit">
+        <option value="C">°C</option>
+        <option value="F">°F</option>
+      </select>
+      <button id="clearBtn" title="Clear the graphs on this page (the bridge keeps its copy)">Clear</button>
+    </div>
+  </header>
+
+  <div class="banner" id="banner">
+    The bridge isn't running. Double-click <code>start_dashboard.bat</code> in the dashboard folder
+    (or run <code>python bridge.py</code>). It opens this page at <code>http://localhost:8765</code>.
+  </div>
+
+  <div class="status">
+    <span class="dot" id="statusDot"></span>
+    <span id="statusText">Connecting to bridge…</span>
+    <span id="liveBadge" class="live">LIVE</span>
+  </div>
+
+  <section class="stats">
+    <div class="stat"><div class="label">Temperature</div><div class="value" id="tempNow">—</div><div class="sub" id="tempAge">no data</div></div>
+    <div class="stat"><div class="label">Moisture (Water value)</div><div class="value" id="waterNow">—</div><div class="sub" id="waterAge">no data</div></div>
+    <div class="stat"><div class="label">Avg interval between readings</div><div class="value" id="interval">—</div><div class="sub" id="readCount">0 readings</div></div>
+    <div class="stat"><div class="label">Temp read errors</div><div class="value" id="errCount">0</div><div class="sub" id="errLast">—</div></div>
+  </section>
+
+  <section class="charts">
+    <div class="card"><h2>Temperature vs Time <span class="rising" id="tempRising" role="status">▲ Increasing!</span></h2><div class="chart-wrap"><canvas id="tempChart"></canvas></div></div>
+    <div class="card"><h2>Moisture vs Time
+      <span class="key"><i style="background:var(--dry)"></i>Dry (≤ 5)</span>
+      <span class="key"><i style="background:var(--water)"></i>Damp (&gt; 5)</span></h2>
+      <div class="chart-wrap"><canvas id="waterChart"></canvas></div></div>
+  </section>
+
+  <section class="card monitor">
+    <div class="monitor-head">
+      <h2 style="margin:0">Serial Monitor</h2>
+      <div>
+        <label><input type="checkbox" id="tsChk"> Show timestamp</label>
+        <label><input type="checkbox" id="scrollChk" checked> Autoscroll</label>
+      </div>
+    </div>
+    <pre id="log"></pre>
+  </section>
+</main>
+
+<script>
+(() => {
+  // ---------- settings ----------
+  const DAMP_THRESHOLD = 5;     // Water value above this = damp
+  const TEMP_AXIS_C = [20, 25]; // temperature graph range in °C (68–77 °F); grows only if a reading is outside
+  const WATER_AXIS = [1, 15];   // moisture graph range; grows only if a reading is outside
+  const MIN_GAP_SEC = 5;        // never call a pause shorter than this a gap
+  const GAP_FACTOR = 3;         // pause > GAP_FACTOR x usual interval breaks the line
+  const STALE_FACTOR = 3;       // status turns amber after this long without data
+  const MONITOR_LINES = 1000;   // lines kept in the on-page serial monitor
+  const RISE_C = 0.2;           // "Increasing!" shows when temp is this many °C above ...
+  const RISE_WINDOW_SEC = 30;   // ... the lowest reading in the last this-many seconds
+
+  // ---------- state ----------
+  const state = {
+    t0: null, temp: [], water: [], lines: 0, intervals: [], lastLineAt: null,
+    errors: 0, lastErr: null, unit: 'C', windowSec: 300, bridge: null,
+  };
+  let lastNewDataAt = -Infinity;
+  let dataDirty = true;
+
+  const $ = id => document.getElementById(id);
+  const css = name => getComputedStyle(document.documentElement).getPropertyValue(name).trim();
+
+  // ---------- charts ----------
+  function fmtElapsed(sec) {
+    sec = Math.max(0, Math.round(sec));
+    const h = Math.floor(sec / 3600), m = Math.floor((sec % 3600) / 60), s = sec % 60;
+    const mm = String(m).padStart(2, '0'), ss = String(s).padStart(2, '0');
+    return h ? `${h}:${mm}:${ss}` : `${m}:${ss}`;
+  }
+
+  function makeChart(canvas, color, yLabel, yOpts = {}, dsOpts = {}, plugins = []) {
+    const grid = css('--border'), muted = css('--muted');
+    return new Chart(canvas, {
+      type: 'line',
+      plugins,
+      data: { datasets: [{
+        data: [], borderColor: color, backgroundColor: color + '22', fill: true,
+        // Straight lines between real readings (curves overshoot and invent bumps).
+        borderWidth: 2, tension: 0, spanGaps: false, pointHoverRadius: 5,
+        pointRadius: ctx => ctx.dataIndex === ctx.dataset.data.length - 1 ? 5 : 2,
+        pointBackgroundColor: color,
+        ...dsOpts,
+      }]},
+      options: {
+        animation: false, parsing: false, normalized: true, maintainAspectRatio: false,
+        interaction: { mode: 'nearest', intersect: false },
+        plugins: {
+          legend: { display: false },
+          tooltip: { callbacks: {
+            title: items => 'Time ' + fmtElapsed(items[0].parsed.x),
+            label: item => `${yLabel}: ${item.raw.label ?? item.parsed.y}`,
+          }},
+        },
+        scales: {
+          x: { type: 'linear', title: { display: true, text: 'Time (m:ss since first reading)', color: muted },
+               ticks: { color: muted, maxTicksLimit: 8, callback: v => fmtElapsed(v) }, grid: { color: grid } },
+          y: { title: { display: true, text: yLabel, color: muted }, ticks: { color: muted }, grid: { color: grid }, ...yOpts },
+        },
+      },
+    });
+  }
+
+  const tempChart = makeChart($('tempChart'), css('--temp'), 'Temperature (°C)');
+
+  const isDamp = v => v > DAMP_THRESHOLD;
+  const WET = css('--water'), DRY = css('--dry');
+  const moistColor = v => isDamp(v) ? WET : DRY;
+  const thresholdLine = {
+    id: 'thresholdLine',
+    afterDatasetsDraw(chart) {
+      const { ctx, chartArea: a, scales: { y } } = chart;
+      const py = y.getPixelForValue(DAMP_THRESHOLD);
+      if (py < a.top || py > a.bottom) return;
+      ctx.save();
+      ctx.strokeStyle = css('--muted'); ctx.setLineDash([5, 4]); ctx.lineWidth = 1;
+      ctx.beginPath(); ctx.moveTo(a.left, py); ctx.lineTo(a.right, py); ctx.stroke();
+      ctx.fillStyle = css('--muted'); ctx.font = '11px system-ui, sans-serif';
+      ctx.fillText(`damp > ${DAMP_THRESHOLD}`, a.left + 6, py - 4);
+      ctx.restore();
+    },
+  };
+  const waterChart = makeChart($('waterChart'), WET, 'Water',
+    { suggestedMin: WATER_AXIS[0], suggestedMax: WATER_AXIS[1], ticks: { color: css('--muted'), precision: 0, maxTicksLimit: 15 } },
+    {
+      segment: {
+        borderColor: ctx => moistColor(ctx.p1.parsed.y),
+        backgroundColor: ctx => moistColor(ctx.p1.parsed.y) + '22',
+      },
+      pointBackgroundColor: ctx => moistColor(ctx.raw?.y ?? 0),
+      pointBorderColor: ctx => moistColor(ctx.raw?.y ?? 0),
+    },
+    [thresholdLine]);
+
+  function typicalIntervalSec() {
+    if (state.intervals.length < 3) return 2;
+    const s = [...state.intervals].sort((a, b) => a - b);
+    return s[Math.floor(s.length / 2)];
+  }
+  function gapThresholdSec() { return Math.max(MIN_GAP_SEC, GAP_FACTOR * typicalIntervalSec()); }
+
+  // Chart points at real arrival times; a null breaks the line across long pauses.
+  function buildPoints(series, getY, getLabel) {
+    const gap = gapThresholdSec() * 1000;
+    const out = [];
+    let prev = null;
+    for (const p of series) {
+      if (prev && p.t - prev.t > gap) out.push({ x: ((prev.t + p.t) / 2 - state.t0) / 1000, y: null });
+      out.push({ x: (p.t - state.t0) / 1000, y: getY(p), label: getLabel(p) });
+      prev = p;
+    }
+    return out;
+  }
+
+  // Temperature is shown exactly as the Arduino printed it (°C text, or its own °F text).
+  const tempVal = p => state.unit === 'F' ? p.f : p.c;
+  const tempText = p => state.unit === 'F' ? p.fText : p.cText;
+
+  function rebuildData() {
+    dataDirty = false;
+    if (state.t0 === null) {
+      tempChart.data.datasets[0].data = []; waterChart.data.datasets[0].data = [];
+      return;
+    }
+    tempChart.data.datasets[0].data = buildPoints(state.temp, tempVal, p => `${tempText(p)} °${state.unit}`);
+    waterChart.data.datasets[0].data = buildPoints(state.water, p => p.v, p => `${p.v} (${isDamp(p.v) ? 'damp' : 'dry'})`);
+    tempChart.options.scales.y.title.text = `Temperature (°${state.unit})`;
+  }
+
+  // Fixed temperature axis (TEMP_AXIS_C). It only widens if a visible reading falls outside it,
+  // so an out-of-range value is never hidden.
+  function fitTempAxis(minX, maxX) {
+    const toU = c => state.unit === 'F' ? c * 1.8 + 32 : c;
+    let lo = toU(TEMP_AXIS_C[0]), hi = toU(TEMP_AXIS_C[1]);
+    for (const p of tempChart.data.datasets[0].data) {
+      if (p.y === null || p.x < minX || p.x > maxX) continue;
+      if (p.y < lo) lo = Math.floor(p.y); if (p.y > hi) hi = Math.ceil(p.y);
+    }
+    const y = tempChart.options.scales.y;
+    y.min = lo; y.max = hi;
+  }
+
+  function redraw() {
+    if (dataDirty) rebuildData();
+    const nowSec = state.t0 === null ? 0 : (Date.now() - state.t0) / 1000;
+    const span = state.windowSec || Math.max(nowSec, 10);
+    const maxX = Math.max(nowSec, state.windowSec ? Math.min(state.windowSec, 10) : 10);
+    const minX = state.windowSec ? Math.max(0, maxX - span) : 0;
+    fitTempAxis(minX, maxX);
+    for (const ch of [tempChart, waterChart]) {
+      ch.options.scales.x.min = minX;
+      ch.options.scales.x.max = maxX;
+      ch.update('none');
+    }
+  }
+
+  // ---------- stats & status ----------
+  function ago(t) {
+    if (!t) return 'no data';
+    const s = (Date.now() - t) / 1000;
+    return s < 1.5 ? 'just now' : `${s.toFixed(0)} s ago`;
+  }
+
+  function setStatus(kind, text) {
+    $('statusDot').className = 'dot ' + (kind || '');
+    $('statusText').textContent = text;
+  }
+
+  // "Increasing!" warning: the newest reading is at least RISE_C above the lowest one
+  // from the last RISE_WINDOW_SEC seconds. Uses the Arduino's own °C numbers in either unit mode.
+  function updateRising(lt) {
+    let rise = 0;
+    if (lt) {
+      let lo = lt.c;
+      for (let i = state.temp.length - 1; i >= 0 && lt.t - state.temp[i].t <= RISE_WINDOW_SEC * 1000; i--) {
+        lo = Math.min(lo, state.temp[i].c);
+      }
+      rise = lt.c - lo;
+    }
+    const el = $('tempRising');
+    const on = rise >= RISE_C - 1e-9;
+    el.classList.toggle('on', on);
+    if (on) {
+      const r = state.unit === 'F' ? `${(rise * 1.8).toFixed(1)} °F` : `${rise.toFixed(1)} °C`;
+      el.textContent = `▲ Increasing! +${r} in ${RISE_WINDOW_SEC}s`;
+    }
+  }
+
+  function updateStats() {
+    const lt = state.temp.at(-1), lw = state.water.at(-1);
+    $('tempNow').textContent = lt ? `${tempText(lt)} °${state.unit}` : '—';
+    $('tempAge').textContent = ago(lt?.t);
+    updateRising(lt);
+    $('waterNow').textContent = lw ? `${lw.v} · ${isDamp(lw.v) ? 'Damp' : 'Dry'}` : '—';
+    $('waterNow').style.color = lw ? moistColor(lw.v) : '';
+    $('waterAge').textContent = ago(lw?.t);
+    $('interval').textContent = state.intervals.length ? `${typicalIntervalSec().toFixed(2)} s` : '—';
+    $('readCount').textContent = `${state.lines} readings`;
+    $('errCount').textContent = state.errors;
+    $('errLast').textContent = state.lastErr ? `last: ${ago(state.lastErr)}` : '—';
+
+    const b = state.bridge;
+    if (!b) return;
+    if (b.state === 'connected') {
+      const since = state.lastLineAt ? (Date.now() - state.lastLineAt) / 1000 : null;
+      const stale = since === null || since > STALE_FACTOR * typicalIntervalSec();
+      setStatus(stale ? 'warn' : 'ok', `Arduino on ${b.port} — ` +
+        (since === null ? 'waiting for first reading…' : stale ? `no reading for ${since.toFixed(0)} s` : 'receiving'));
+    } else if (b.state === 'busy') {
+      setStatus('bad', `${b.port} is in use by another program (Arduino IDE Serial Monitor or upload?). Retrying…`);
+    } else if (b.state === 'paused') {
+      setStatus('warn', 'Bridge paused (port released). Type :resume in the bridge window.');
+    } else {
+      setStatus('warn', 'Bridge running — waiting for the Arduino to be plugged in…');
+    }
+  }
+
+  // ---------- parsing (values are taken exactly as printed) ----------
+  //   "Temp: 23.50 °C / 74.30 °F  |  Water: 2"
+  //   "Temp: Read Error (Code 3)  |  Water: 2"
+  const TEMP_RE = /Temp:\s*(-?\d+(?:\.\d+)?)[^\d-]*?\/\s*(-?\d+(?:\.\d+)?)/;
+  const TEMP_C_ONLY_RE = /Temp:\s*(-?\d+(?:\.\d+)?)/;
+  const WATER_RE = /Water:\s*(-?\d+)/;
+
+  function handleLine(line, t) {
+    monitorAdd(line, t);
+    const tm = TEMP_RE.exec(line) || TEMP_C_ONLY_RE.exec(line);
+    const wm = WATER_RE.exec(line);
+    const isTempError = /Temp:\s*Read Error/i.test(line);
+    if (!tm && !wm && !isTempError) return;           // banner or other text
+
+    if (state.t0 === null) state.t0 = t;
+    if (state.lastLineAt) {
+      state.intervals.push((t - state.lastLineAt) / 1000);
+      if (state.intervals.length > 30) state.intervals.shift();
+    }
+    state.lastLineAt = t;
+    state.lines++;
+
+    if (tm) {
+      const cText = tm[1];
+      const fText = tm[2] ?? (parseFloat(cText) * 1.8 + 32).toFixed(2);
+      state.temp.push({ t, c: parseFloat(cText), f: parseFloat(fText), cText, fText });
+    } else if (isTempError) {
+      state.errors++; state.lastErr = t;
+    }
+    if (wm) state.water.push({ t, v: parseInt(wm[1], 10) });
+
+    dataDirty = true;
+    lastNewDataAt = performance.now();
+  }
+
+  // ---------- on-page serial monitor (exact lines) ----------
+  const monitor = [];
+  let monitorDirty = false;
+  function monitorAdd(line, t) {
+    monitor.push({ line, t });
+    if (monitor.length > MONITOR_LINES) monitor.shift();
+    monitorDirty = true;
+  }
+  function renderMonitor() {
+    if (!monitorDirty) return;
+    monitorDirty = false;
+    const ts = $('tsChk').checked;
+    const el = $('log');
+    el.textContent = monitor.map(m => ts
+      ? `${new Date(m.t).toLocaleTimeString([], { hour12: false })}.${String(new Date(m.t).getMilliseconds()).padStart(3, '0')} -> ${m.line}`
+      : m.line).join('\n');
+    if ($('scrollChk').checked) el.scrollTop = el.scrollHeight;
+  }
+
+  function resetAll() {
+    Object.assign(state, { t0: null, temp: [], water: [], lines: 0, intervals: [], lastLineAt: null, errors: 0, lastErr: null });
+    monitor.length = 0; monitorDirty = true; dataDirty = true;
+  }
+
+  // ---------- connection to the bridge ----------
+  function connectBridge() {
+    if (location.protocol === 'file:') {
+      $('banner').style.display = 'block';
+      setStatus('bad', 'Open this page through the bridge (http://localhost:8765), not by double-clicking the file.');
+      return;
+    }
+    const es = new EventSource('/events');
+    es.addEventListener('reset', () => resetAll());
+    es.addEventListener('history', e => { for (const m of JSON.parse(e.data)) handleLine(m.line, m.t); });
+    es.addEventListener('line', e => { const m = JSON.parse(e.data); handleLine(m.line, m.t); });
+    es.addEventListener('status', e => { state.bridge = JSON.parse(e.data); $('banner').style.display = 'none'; updateStats(); });
+    es.onerror = () => {
+      state.bridge = null;
+      $('banner').style.display = 'block';
+      setStatus('bad', 'Lost connection to the bridge — retrying… (is the bridge window still open?)');
+    };
+  }
+
+  // ---------- wiring ----------
+  $('windowSel').onchange = e => { state.windowSec = +e.target.value; };
+  $('unitSel').onchange = e => { state.unit = e.target.value; dataDirty = true; updateStats(); };
+  $('tsChk').onchange = () => { monitorDirty = true; };
+  $('clearBtn').onclick = resetAll;
+
+  // Live loop: ~30 fps redraw so the time axis scrolls continuously and new readings show instantly.
+  let lastFrame = 0, lastStats = 0;
+  function frame(now) {
+    if (now - lastFrame >= 33) { lastFrame = now; redraw(); renderMonitor(); }
+    if (now - lastStats >= 250) { lastStats = now; updateStats(); }
+    $('liveBadge').classList.toggle('flash', state.bridge?.state === 'connected' && now - lastNewDataAt < 400);
+    requestAnimationFrame(frame);
+  }
+  connectBridge();
+  requestAnimationFrame(frame);
+})();
+</script>
+</body>
+</html>
